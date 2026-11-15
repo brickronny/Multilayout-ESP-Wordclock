@@ -356,6 +356,23 @@ void Led::setbyMinuteArray(ColorPosition colorPosition) {
 
 //------------------------------------------------------------------------------
 
+void Led::setMinutePixels(const RgbColor colors[4]) {
+    if (!usedClockType->hasMinuteLeds()) {
+        return;
+    }
+    // Same order as ClockWork::drawOverlayFrame(), whatever minute display is
+    // configured: the pixels must exist even with the minutes switched off.
+    uint16_t pixels[4] = {0};
+    usedClockType->getMinuteArray(
+        pixels, G.minuteVariant == MinuteVariant::LED7x ? MinuteVariant::LED7x
+                                                        : MinuteVariant::LED4x);
+    for (uint8_t i = 0; i < 4; i++) {
+        setPixel(pixels[i], HsbColor(colors[i]));
+    }
+}
+
+//------------------------------------------------------------------------------
+
 void Led::setbySecondArray(ColorPosition colorPosition) {
 
     HsbColor displayedColor =

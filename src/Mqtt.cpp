@@ -1267,6 +1267,10 @@ void Mqtt::publishDiscoveryConfigs() {
  * optionally followed by the minute LEDs 1..4. loops 0 = endless, duration in
  * seconds 0 = no limit, brightness in percent (default: the clock's current
  * brightness).
+ * "layer": "behind" shows it dimmed behind the running time instead
+ * ("front", the default, over it); then "intensity" in percent of the time's
+ * brightness (default 50) and "halo" (default true: the letters next to the
+ * time at a third of it) apply, and "brightness" does not.
  */
 void Mqtt::processImage(const byte *payload, unsigned int length) {
     if (length > IMAGE_MAX_BYTES) {
@@ -1289,6 +1293,13 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
         return;
     }
 
+    const char *layer = doc["layer"] | "front";
+    const bool behind = strcmp(layer, "behind") == 0;
+    if (!behind && strcmp(layer, "front") != 0) {
+        publishImageResult("unknown layer");
+        return;
+    }
+
     JsonArrayConst frames = doc["frames"].as<JsonArrayConst>();
     uint8_t brightness;
     if (doc.containsKey("brightness")) {
@@ -1304,6 +1315,15 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
         doc["duration"] | 0, brightness);
     if (result == image::Result::Ok && frames.size() > IMAGE_MAX_FRAMES) {
         result = image::Result::TooManyFrames;
+    }
+    if (result == image::Result::Ok) {
+        imageOverlay->setLayer(
+            behind,
+            static_cast<uint8_t>(
+                constrain(doc["intensity"] |
+                              static_cast<int>(background::DEFAULT_INTENSITY),
+                          0, 100)),
+            doc["halo"] | true);
     }
     uint8_t index = 0;
     for (JsonObjectConst frame : frames) {
@@ -1350,13 +1370,17 @@ void Mqtt::publishImageResult(const char *error) {
 
 /* Retained, so an editor knows the limits before it sends anything. */
 void Mqtt::publishImageInfo() {
-    StaticJsonDocument<200> doc;
+    StaticJsonDocument<256> doc;
     doc["rows"] = usedClockType->rowsWordMatrix();
     doc["cols"] = usedClockType->colsWordMatrix();
     doc["minute_leds"] = usedClockType->hasMinuteLeds() ? 4 : 0;
     doc["max_bytes"] = IMAGE_MAX_BYTES;
     doc["max_frames"] = IMAGE_MAX_FRAMES;
-    char buffer[200];
+    // Tells an editor that "layer": "behind" is understood.
+    JsonArray layers = doc.createNestedArray("layers");
+    layers.add("front");
+    layers.add("behind");
+    char buffer[256];
     serializeJson(doc, buffer);
     mqttClient.publish(topic("image/info").c_str(), buffer, true);
 }

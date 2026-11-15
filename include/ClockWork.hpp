@@ -1512,19 +1512,56 @@ void ClockWork::calcClockface() {
 //------------------------------------------------------------------------------
 
 bool ClockWork::renderImageOverlay() {
+    // Whether the last frame drawn was a picture over the whole front.
+    static bool frontShown = false;
+
     if (imageOverlay == nullptr || !imageOverlay->active()) {
+        // Ended elsewhere, e.g. replaced by a text, which draws next.
+        renderPipeline.clearBackground(false);
         return false;
     }
 
     bool changed = false;
     const RgbColor *frame = imageOverlay->update(millis(), changed);
     if (frame == nullptr) {
-        handDisplayBack();
+        if (renderPipeline.hasBackground()) {
+            // The clock ran on in front; only the picture goes.
+            renderPipeline.clearBackground();
+        } else {
+            handDisplayBack();
+        }
+        frontShown = false;
         if (mqttInstance) {
             mqttInstance->publishImageState();
         }
         return false;
     }
+
+    if (imageOverlay->behind() && isWordClockMode(G.prog)) {
+        if (frontShown) {
+            // A picture over the front was replaced: bring the time back.
+            frontShown = false;
+            handDisplayBack();
+        }
+        if (textOverlay.active() || timerShown) {
+            // A message or the timer is drawn over everything; the background
+            // waits until it is gone.
+            renderPipeline.clearBackground(false);
+        } else if (changed || !renderPipeline.hasBackground()) {
+            renderPipeline.setBackground(
+                frame, imageOverlay->cells(), imageOverlay->pixels(),
+                imageOverlay->intensity(), imageOverlay->halo());
+        }
+        // The clock keeps running.
+        return false;
+    }
+
+    // Over the whole front: the default, and every mode but the word clock.
+    if (renderPipeline.hasBackground()) {
+        renderPipeline.clearBackground(false);
+        changed = true;
+    }
+    frontShown = true;
     if (changed) {
         // Brightness was applied when the image was loaded.
         drawOverlayFrame(frame, imageOverlay->cells(), imageOverlay->pixels(),

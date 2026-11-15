@@ -113,4 +113,27 @@ public:
 
     /* What is to be shown right now. */
     ColorMatrix &output() { return work; }
+
+    /*
+     * While a cross fade runs: the faces it blends between and how far it has
+     * got (0..1), for the background layer, which blends the same way but
+     * with the running picture instead of the plain background colour. False,
+     * and nothing written, otherwise.
+     */
+    bool fadeState(const ColorMatrix *&from, const ColorMatrix *&to,
+                   float &progress) const {
+        if (isIdle() || transitionType != FADE) {
+            return false;
+        }
+        from = &old;
+        to = &act;
+        // FadeEffect draws phase n at n / FRAMES and then stores n + 1.
+        progress = phase <= 1
+                       ? 0.f
+                       : static_cast<float>(phase - 1) / FadeEffect::FRAMES;
+        if (progress > 1.f) {
+            progress = 1.f;
+        }
+        return true;
+    }
 };

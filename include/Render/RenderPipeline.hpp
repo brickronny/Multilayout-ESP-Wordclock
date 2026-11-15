@@ -2,6 +2,8 @@
 #include "Transitions/Transition.h"
 #include "WordClockState.h"
 #include <Arduino.h>
+#include <new>
+#include <string.h>
 
 //------------------------------------------------------------------------------
 // Special event dates
@@ -27,7 +29,10 @@ static bool isNewYear(struct tm &tm) {
 
 //------------------------------------------------------------------------------
 
-RenderPipeline::~RenderPipeline() { delete m_transition; }
+RenderPipeline::~RenderPipeline() {
+    delete m_transition;
+    delete[] m_bgPicture;
+}
 
 //------------------------------------------------------------------------------
 // Geometry
@@ -81,8 +86,10 @@ bool RenderPipeline::animates() const {
 
 bool RenderPipeline::ownsDisplay() const {
     // Before the first face there is nothing to own: Led::set() has to push it
-    // itself, which is also what opens the gate below.
-    return m_faceCalculated && (animates() || colorStage.isColorizing());
+    // itself, which is also what opens the gate below. A background needs
+    // every frame to come from here, or Led::set() would wipe it.
+    return m_faceCalculated &&
+           (animates() || colorStage.isColorizing() || hasBackground());
 }
 
 //------------------------------------------------------------------------------
@@ -113,7 +120,17 @@ void RenderPipeline::scheduleType(struct tm &tm) {
     input.minuteChanged = m_minuteChanged;
 
     const Transition_t event = m_events.update(input);
-    m_type = (event != NO_TRANSITION) ? event : configuredType();
+    if (event != NO_TRANSITION) {
+        // Birthday and New Year win; the background waits meanwhile.
+        m_type = event;
+        return;
+    }
+    m_type = configuredType();
+    if (hasBackground() && (m_type != NO_TRANSITION)) {
+        // The other effects draw on the empty letters, which the background
+        // occupies; a cross fade is the closest to "there is a transition".
+        m_type = FADE;
+    }
 }
 
 //------------------------------------------------------------------------------
@@ -187,7 +204,18 @@ void RenderPipeline::renderFace() {
 
 void RenderPipeline::present(const ColorMatrix &matrix, bool withMinutes,
                              bool withFrame) {
-    led.setbyColorMatrix(matrix);
+    m_bgDirty = false;
+    if (backgroundShown(matrix)) {
+        presentBackground(matrix);
+    } else {
+        led.setbyColorMatrix(matrix);
+        if (m_bgCornersShown) {
+            const RgbColor off[4] = {RgbColor(0, 0, 0), RgbColor(0, 0, 0),
+                                     RgbColor(0, 0, 0), RgbColor(0, 0, 0)};
+            led.setMinutePixels(off);
+            m_bgCornersShown = false;
+        }
+    }
 
     if (withMinutes && G.minuteVariant != MinuteVariant::Off) {
         led.setbyMinuteArray(colorStage.minutePosition());
@@ -197,6 +225,91 @@ void RenderPipeline::present(const ColorMatrix &matrix, bool withMinutes,
     }
 
     led.show();
+}
+
+//------------------------------------------------------------------------------
+// Background layer
+//------------------------------------------------------------------------------
+
+void RenderPipeline::setBackground(const RgbColor *picture, uint16_t cells,
+                                   uint16_t pixels, uint8_t intensity,
+                                   bool halo) {
+    if (picture == nullptr || pixels < cells || cells == 0) {
+        clearBackground();
+        return;
+    }
+    if (!hasBackground() || m_bgPixels != pixels) {
+        const bool had = hasBackground();
+        delete[] m_bgPicture;
+        m_bgPicture = new (std::nothrow) RgbColor[pixels];
+        if (m_bgPicture == nullptr) {
+            m_bgPixels = 0;
+            m_bgCells = 0;
+            m_composed.release();
+            m_bgDirty = true;
+            m_bgToggled = had;
+            return;
+        }
+        m_bgToggled = !had;
+    }
+    memcpy(m_bgPicture, picture, pixels * sizeof(RgbColor));
+    m_bgCells = cells;
+    m_bgPixels = pixels;
+    m_bgIntensity = intensity;
+    m_bgHalo = halo;
+    m_bgDirty = true;
+}
+
+//------------------------------------------------------------------------------
+
+void RenderPipeline::clearBackground(bool redraw) {
+    if (!hasBackground()) {
+        return;
+    }
+    delete[] m_bgPicture;
+    m_bgPicture = nullptr;
+    m_bgCells = 0;
+    m_bgPixels = 0;
+    m_composed.release();
+    m_bgToggled = true;
+    m_bgDirty = redraw;
+}
+
+//------------------------------------------------------------------------------
+
+bool RenderPipeline::backgroundShown(const ColorMatrix &matrix) const {
+    return hasBackground() && !m_events.running() &&
+           (m_bgCells == matrix.cellCount());
+}
+
+//------------------------------------------------------------------------------
+
+void RenderPipeline::presentBackground(const ColorMatrix &matrix) {
+    m_composed.resize(matrix.rows(), matrix.cols());
+    if (m_composed.rows() == 0) {
+        // Out of memory: the time without its background is the fallback.
+        led.setbyColorMatrix(matrix);
+        return;
+    }
+
+    RgbfColor foreground, backgroundColor;
+    colorStage.displayColors(foreground, backgroundColor);
+    const uint8_t level = background::level(m_bgIntensity, foreground);
+
+    const ColorMatrix *from = &matrix;
+    const ColorMatrix *to = &matrix;
+    float progress = 0.f;
+    if (m_transition != nullptr) {
+        m_transition->fadeState(from, to, progress);
+    }
+    background::compose(*from, *to, progress, m_bgPicture, level, m_bgHalo,
+                        m_composed);
+    led.setbyColorMatrix(m_composed);
+
+    RgbColor corners[4];
+    background::corners(m_bgPicture, m_bgCells, m_bgPixels, level, corners);
+    led.setMinutePixels(corners);
+    m_bgCornersShown = true;
 }
 
 //------------------------------------------------------------------------------
@@ -344,6 +457,14 @@ void RenderPipeline::plainStep() {
         redraw = true;
         rebuild = true;
     }
+    m_bgToggled = false;
+    if (m_bgDirty) {
+        // A new frame of the background, or the background has gone.
+        redraw = true;
+        if (m_face.rows() == 0) {
+            rebuild = true;
+        }
+    }
 
     if (redraw) {
         if (rebuild) {
@@ -353,8 +474,9 @@ void RenderPipeline::plainStep() {
     }
 
     // Keep the buffer while a transition is configured but could not be
-    // allocated, so a low heap is not churned further.
-    if (!animates() && !colorStage.isColorizing()) {
+    // allocated, so a low heap is not churned further. A background redraws
+    // the face with every frame.
+    if (!animates() && !colorStage.isColorizing() && !hasBackground()) {
         releaseFace();
     }
 }
@@ -362,10 +484,15 @@ void RenderPipeline::plainStep() {
 //------------------------------------------------------------------------------
 
 void RenderPipeline::transitionStep(struct tm &tm) {
-    bool changed = m_redrawPending;
+    bool changed = m_redrawPending || m_bgDirty;
     m_redrawPending = false;
 
-    if (transitionSettingsChanged() || m_startPending) {
+    // When only the background came or went, the type switched between the
+    // configured one and FADE; starting would replay the last change of the
+    // time.
+    const bool settingsChanged = transitionSettingsChanged() && !m_bgToggled;
+    m_bgToggled = false;
+    if (settingsChanged || m_startPending) {
         m_startPending = false;
         m_transition->start();
         changed = true;

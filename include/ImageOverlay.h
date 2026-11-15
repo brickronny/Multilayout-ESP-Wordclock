@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Render/BackgroundLayer.h"
 #include <NeoPixelBus.h>
 #include <new>
 #include <stdint.h>
@@ -138,6 +139,22 @@ public:
         return image::Result::Ok;
     }
 
+    /*
+     * Show the pending image behind the time instead of over it (image/set
+     * "layer": "behind"): intensity in percent of the time's brightness, halo
+     * dims the letters next to the time further. Between begin() and commit().
+     * The brightness given to begin() does not apply to such an image.
+     */
+    void setLayer(bool behind, uint8_t intensity, bool halo) {
+        m_pending.behind = behind;
+        m_pending.intensity = intensity > 100 ? 100 : intensity;
+        m_pending.halo = halo;
+    }
+
+    bool behind() const { return m_active.behind; }
+    uint8_t intensity() const { return m_active.intensity; }
+    bool halo() const { return m_active.halo; }
+
     image::Result setFrame(uint8_t index, const char *hex, uint16_t ms) {
         if (m_pending.colours == nullptr || index >= m_pending.frames) {
             return image::Result::BadFrameIndex;
@@ -174,7 +191,9 @@ public:
                 return image::Result::MissingFrame;
             }
         }
-        if (m_pending.brightness != 255) {
+        // Behind the time the level follows the clock live, see
+        // background::level().
+        if (m_pending.brightness != 255 && !m_pending.behind) {
             const uint32_t n =
                 static_cast<uint32_t>(m_pending.frames) * m_pixels;
             for (uint32_t i = 0; i < n; i++) {
@@ -256,6 +275,9 @@ private:
         uint16_t loops = 0;
         uint32_t durationMs = 0;
         uint8_t brightness = 255;
+        bool behind = false;
+        uint8_t intensity = background::DEFAULT_INTENSITY;
+        bool halo = true;
     };
 
     static void release(Slot &slot) {

@@ -26,6 +26,12 @@ struct FakeLed {
         shown.copyFrom(matrix);
     }
     void setbyMinuteArray(ColorPosition) {}
+    RgbColor minutePixels[4];
+    void setMinutePixels(const RgbColor colors[4]) {
+        for (int i = 0; i < 4; i++) {
+            minutePixels[i] = colors[i];
+        }
+    }
     void setbySecondArray(ColorPosition) {}
     void show() {}
     bool getCharCol(fontSize, uint8_t, uint8_t, unsigned char) { return false; }
@@ -243,6 +249,126 @@ void newWordsInTheDarkComeBackColoured() {
     }
 }
 
+/* Letters that are lit in the fake front, checked against what is shown. */
+bool timeLettersAre(const Snapshot &expected) {
+    for (uint8_t row = 0; row < ROWS; row++) {
+        for (uint8_t col = 0; col < COLS; col++) {
+            if (!clockType.getFrontMatrixPixel(row, col)) {
+                continue;
+            }
+            const RgbColor &a = expected.cells[row][col];
+            const RgbfColor &b = led.shown[row][col];
+            if (a.R != b.R || a.G != b.G || a.B != b.B) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void aBackgroundRunsBehindTheTime() {
+    const uint8_t types[] = {NO_TRANSITION, FADE, ROLL_UP};
+
+    for (const uint8_t type : types) {
+        struct tm tm = {};
+        startClock(type, tm);
+        G.colorize = MONOCHROME;
+        ledSet(WordclockChanges::Parameters);
+        pump(tm);
+        const Snapshot time = snapshot();
+
+        RgbColor picture[ROWS * COLS + 4];
+        for (RgbColor &p : picture) {
+            p = RgbColor(0, 255, 0);
+        }
+        picture[ROWS * COLS] = RgbColor(0, 0, 255);
+        // Foreground HsbColor(0, 1, .8) is red at 204: 50 % of it is 102.
+        renderPipeline.setBackground(picture, ROWS * COLS, ROWS * COLS + 4, 50,
+                                     false);
+        pump(tm);
+
+        snprintf(message, sizeof message,
+                 "type %u: the time keeps its colour in front of the picture",
+                 type);
+        check(timeLettersAre(time), message);
+        // Row 1 is dark in the fake front.
+        snprintf(message, sizeof message,
+                 "type %u: an empty letter shows the picture at 50 %% of the "
+                 "time, got G=%u",
+                 type, led.shown[1][3].G);
+        check(led.shown[1][3].G == 102 && led.shown[1][3].R == 0, message);
+        snprintf(message, sizeof message,
+                 "type %u: the picture's first minute LED is shown", type);
+        check(led.minutePixels[0].B == 102, message);
+
+        // A new frame of the animation is drawn without a new minute.
+        for (RgbColor &p : picture) {
+            p = RgbColor(255, 0, 0);
+        }
+        renderPipeline.setBackground(picture, ROWS * COLS, ROWS * COLS + 4, 50,
+                                     false);
+        pump(tm);
+        snprintf(message, sizeof message, "type %u: the next frame is shown",
+                 type);
+        check(led.shown[1][3].R == 102 && led.shown[1][3].G == 0, message);
+
+        // The words change. While that runs, no effect may draw the time's
+        // colour onto the dark row 1 (rolling or shifting would): it becomes
+        // a cross fade. The fake front is the same before and after, so a
+        // fade keeps row 1 on the picture throughout.
+        ledSet(WordclockChanges::Words);
+        bool timeColourInRow1 = false;
+        for (int i = 0; i < 400; i++) {
+            renderPipeline.loop(tm);
+            for (uint8_t col = 0; col < COLS; col++) {
+                if (led.shown[1][col].R != 102 || led.shown[1][col].G != 0) {
+                    timeColourInRow1 = true;
+                }
+            }
+        }
+        snprintf(message, sizeof message,
+                 "type %u: during the change row 1 keeps the picture", type);
+        check(!timeColourInRow1, message);
+        snprintf(message, sizeof message,
+                 "type %u: after a change of the time the picture is back",
+                 type);
+        check(led.shown[1][3].R == 102 && timeLettersAre(time), message);
+
+        renderPipeline.clearBackground();
+        pump(tm);
+        snprintf(message, sizeof message,
+                 "type %u: without background the empty letters are dark",
+                 type);
+        check(led.shown[1][3].R == 0 && led.shown[1][3].G == 0, message);
+        snprintf(message, sizeof message,
+                 "type %u: the picture's minute LEDs are switched off", type);
+        check(led.minutePixels[0].B == 0, message);
+    }
+}
+
+void theHaloDimsTheLettersNextToTheTime() {
+    struct tm tm = {};
+    startClock(NO_TRANSITION, tm);
+    G.colorize = MONOCHROME;
+    ledSet(WordclockChanges::Parameters);
+    pump(tm);
+
+    RgbColor picture[ROWS * COLS];
+    for (RgbColor &p : picture) {
+        p = RgbColor(0, 255, 0);
+    }
+    renderPipeline.setBackground(picture, ROWS * COLS, ROWS * COLS, 60, true);
+    pump(tm);
+    // 60 % of 204 is 122; next to the lit row 0 (columns 0..5) a third of it.
+    snprintf(message, sizeof message,
+             "row 1 under the time gets a third: G=%u, two rows away the full "
+             "level: G=%u",
+             led.shown[1][2].G, led.shown[3][9].G);
+    check(led.shown[1][2].G == 40 && led.shown[3][9].G == 122, message);
+    renderPipeline.clearBackground();
+    pump(tm);
+}
+
 } // namespace
 
 int main() {
@@ -250,5 +376,7 @@ int main() {
     randomWordsSurviveBrightnessChanges();
     aMinuteTickKeepsTheWordHues();
     newWordsInTheDarkComeBackColoured();
+    aBackgroundRunsBehindTheTime();
+    theHaloDimsTheLettersNextToTheTime();
     return report("render pipeline");
 }

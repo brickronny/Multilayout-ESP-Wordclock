@@ -60,6 +60,8 @@ public:
     void setbyFrontMatrixGradient(HsbColor from, HsbColor to,
                                   bool applyMirrorAndReverse = true);
     void setbyMinuteArray(ColorPosition position = Foreground);
+    /* The four minute LEDs in minute order (1..4), each in its own colour. */
+    void setMinutePixels(const RgbColor colors[4]);
     void setbySecondArray(ColorPosition position = Foreground);
     void setbyColorMatrix(const ColorMatrix &matrix);
     void setBitmapSymbol(BitmapSymbol symbolNum, HsbColor color);

@@ -5,8 +5,11 @@
 /* Cross fade the whole front from the old face to the new one. */
 class FadeEffect : public ITransitionEffect {
 public:
+    /* Steps from the old face to the new one. */
+    static const uint16_t FRAMES = 100;
+
     uint16_t step(TransitionContext &context) override {
-        const uint16_t frames = 100;
+        const uint16_t frames = FRAMES;
 
         if (context.phase == 1) {
             context.delayMs =

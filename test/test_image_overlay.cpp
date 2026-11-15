@@ -212,7 +212,42 @@ void brightnessScalesTheColours() {
 
 } // namespace
 
+void aBackgroundKeepsItsColoursAndSettings() {
+    ImageOverlay overlay(110, 4, 8);
+
+    overlay.begin(1, 0, 0, 128);
+    overlay.setFrame(0, hexFrame(114, "C80000").c_str(), 0);
+    overlay.commit(0);
+    check(!overlay.behind() &&
+              overlay.intensity() == background::DEFAULT_INTENSITY &&
+              overlay.halo(),
+          "without setLayer: over the front, default intensity, halo");
+
+    overlay.begin(1, 0, 0, 128);
+    overlay.setFrame(0, hexFrame(114, "C80000").c_str(), 0);
+    overlay.setLayer(true, 30, false);
+    overlay.commit(0);
+    bool changed;
+    const RgbColor *frame = overlay.update(0, changed);
+    check(overlay.behind() && overlay.intensity() == 30 && !overlay.halo(),
+          "behind, intensity and halo are taken over on commit");
+    check(frame[0].R == 0xC8,
+          "behind the time the brightness does not scale the colours");
+
+    overlay.begin(1, 0, 0, 255);
+    overlay.setLayer(true, 250, true);
+    overlay.setFrame(0, hexFrame(110, "010101").c_str(), 0);
+    overlay.commit(0);
+    check(overlay.intensity() == 100, "intensity is capped at 100 %");
+
+    overlay.begin(1, 0, 0, 255);
+    overlay.setFrame(0, hexFrame(110, "010101").c_str(), 0);
+    overlay.commit(0);
+    check(!overlay.behind(), "the next image starts over the front again");
+}
+
 int main() {
+    aBackgroundKeepsItsColoursAndSettings();
     hexPixelsAreValidated();
     aStillImageStaysUntilCleared();
     lettersOnlyIsAccepted();
