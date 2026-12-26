@@ -1,5 +1,6 @@
 #pragma once
 #include "Arduino.h"
+#include "AutoBright.h"
 #include "NumberFont.h"
 #include "version.gen.h"
 #include <NeoPixelBus.h> // HsbColor
@@ -304,6 +305,8 @@ struct GLOBAL {
     uint8_t fireCooling;
     uint8_t fireSparking;
     uint8_t minuteLedCount;
+    // Appended last so stored settings from older builds keep their layout.
+    AutoBrightInput autoBrightInput;
 };
 extern GLOBAL G;
 

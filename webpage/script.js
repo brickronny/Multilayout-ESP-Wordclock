@@ -425,6 +425,9 @@ function initWebsocket() {
 				enableSpecific("specific-minute-direction", supportsMinuteDirection(data.supportedMinuteVariants));
 
 				applyAutoBrightEnabled(data.autoBrightEnabled);
+				if (data.autoBrightInput !== undefined) {
+					document.getElementById("auto-bright-input").value = data.autoBrightInput;
+				}
 				document.getElementById("auto-bright-min").value = autoBrightMin;
 				document.getElementById("auto-bright-max").value = autoBrightMax;
 				document.getElementById("auto-bright-peak").value = autoBrightPeak;
@@ -486,6 +489,9 @@ function initWebsocket() {
 				document.getElementById("auto-bright-enabled").value = data.autoBrightEnabled;
 				document.getElementById("auto-bright-sensor").value = data.autoBrightSensor;
 				document.getElementById("auto-bright-source").value = data.autoBrightSource || "";
+				if (data.autoBrightInput !== undefined) {
+					document.getElementById("auto-bright-input").value = data.autoBrightInput;
+				}
 				document.getElementById("auto-bright-gain").value = data.autoBrightGain;
 				if (data.autoBrightMin !== undefined && data.autoBrightMax !== undefined && data.autoBrightPeak !== undefined) {
 					autoBrightMin = data.autoBrightMin;
@@ -1187,7 +1193,9 @@ document.addEventListener("DOMContentLoaded", function() {
 			}
 
 			autoBrightPeak = document.getElementById("auto-bright-peak").value;
-			sendCmd(CMD.SET_AUTO_BRIGHT, nstr(autoBrightEnabled) + nstr(autoBrightMin) + nstr(autoBrightMax) + nstr(autoBrightPeak));
+			const autoBrightInput = document.getElementById("auto-bright-input").value;
+			// The peak goes up to 1500 and takes four digits.
+			sendCmd(CMD.SET_AUTO_BRIGHT, nstr(autoBrightEnabled) + nstr(autoBrightMin) + nstr(autoBrightMax) + Math.round(autoBrightPeak).toString().padStart(4, "0") + nstr(autoBrightInput));
 			sendCmd(CMD.REQ_AUTO_BRIGHT);
 
 			autoBrightDisplay = Number(document.getElementById("auto-bright-enabled").value);

@@ -29,39 +29,62 @@ uint16_t activeLedCount = 0;
 /*
 Automatic Brightness Control (enabled/disabled by G.autoBrightEnabled)
 
-1. Measure ambient light with sensor BH1750, if available. If not, use LDR.
-2. Derive the ledGain for the LEDs 0.0 - 100.0%
-3. When ledGain changed, set parametersChanged = true
+1. Take the ambient light: from the clock's sensor (BH1750 if available,
+   otherwise LDR) or, with G.autoBrightInput == Mqtt, the last value received
+   on <prefix>/lux/set.
+2. Derive the target gain for the LEDs 0.0 - 100.0% (AutoBright.h), ignoring
+   changes inside a small dead band.
+3. Move the shown ledGain one small step towards it; when it changed, set
+   parametersChanged = true. Called once per second.
 
 Inputs:
-G.autoBrightEnabled, G.autoBrightMin, G.autoBrightMax, G.autoBrightPeak
-AUTOBRIGHT_LDR_RESBRIGHT, AUTOBRIGHT_LDR_RESDARK, AUTOBRIGHT_LDR_RESDIVIDER
+G.autoBrightEnabled, G.autoBrightInput, G.autoBrightMin, G.autoBrightMax,
+G.autoBrightPeak, AUTOBRIGHT_LDR_RESBRIGHT, AUTOBRIGHT_LDR_RESDARK,
+AUTOBRIGHT_LDR_RESDIVIDER
 
 Outputs:
 lux = Ambient light [LUX]
 ledGain = gain for LEDs: 0.0-100.0% (n % of the configured bri:effectBri)
 */
 
+void ClockWork::setExternalLux(float value) {
+    externalLux = value < 0 ? 0 : value;
+    externalLuxReceived = true;
+}
+
+const char *ClockWork::autoBrightSourceName() const {
+    if (G.autoBrightInput == AutoBrightInput::Mqtt) {
+        return "MQTT";
+    }
+    return autoBrightUsingBH1750 ? "BH1750" : "LDR";
+}
+
 void ClockWork::loopAutoBrightLogic() {
-    if (G.autoBrightEnabled != 1)
+    if (G.autoBrightEnabled != 1) {
+        targetGain = -1.0f; // start without fading when switched on again
         return;
+    }
 
     if (G.autoBrightMin == G.autoBrightMax) {
         // If min and max are identical, nothing needs to be measured.
         ledGain = G.autoBrightMax;
+        targetGain = ledGain;
         return;
     }
 
-    float ledGainOld = ledGain;
-    float luxNow;
+    bool measured = false;
+    float luxNow = 0;
 
-    if (bh1750Initialized) {
-        if (!lightMeter.measurementReady()) {
-            return;
+    if (G.autoBrightInput == AutoBrightInput::Mqtt) {
+        // Until the first value arrives the gain stays where it is.
+        if (externalLuxReceived) {
+            luxNow = externalLux;
+            measured = true;
         }
-        luxNow = lightMeter.readLightLevel(); // 0.0-54612.5 LUX
-        if (luxNow < 0) {
-            return;
+    } else if (bh1750Initialized) {
+        if (lightMeter.measurementReady()) {
+            luxNow = lightMeter.readLightLevel(); // 0.0-54612.5 LUX
+            measured = luxNow >= 0;
         }
     } else {
         /*
@@ -80,31 +103,36 @@ void ClockWork::loopAutoBrightLogic() {
         luxNow = (adcValue * AUTOBRIGHT_LDR_RESDARK * 10.0f) /
                  (AUTOBRIGHT_LDR_RESBRIGHT * AUTOBRIGHT_LDR_RESDIVIDER *
                   (1024.0f - adcValue));
+        measured = true;
     }
 
-    /*
-    Even in HIGH_RES_MODE, the BH1750 only has a precision of 1 lux. The decimal
-    point values supplied by the library should therefore be considered as
-    'noise' and their use makes little to no sense. Also: in order to not
-    trigger parametersChanged more often than necessary, the value gets rounded.
-    */
-
-    lux = round(luxNow);
-
-    ledGain = map(lux, 0, G.autoBrightPeak, G.autoBrightMin, G.autoBrightMax);
-
-    // Ensure ledGain meets the defined limits.
-    uint16_t minimum = min(G.autoBrightMin, G.autoBrightMax);
-    uint16_t maximum = max(G.autoBrightMin, G.autoBrightMax);
-
-    if (ledGain >= maximum) {
-        ledGain = maximum;
+    if (measured) {
+        /*
+        Even in HIGH_RES_MODE, the BH1750 only has a precision of 1 lux. The
+        decimal point values are 'noise', so the value gets rounded.
+        */
+        lux = round(luxNow);
+        const float candidate = autobright::gainForLux(
+            lux, G.autoBrightMin, G.autoBrightMax, G.autoBrightPeak);
+        if (targetGain < 0) {
+            // First value after start or after switching on: no fade.
+            targetGain = candidate;
+            ledGain = candidate;
+            parametersChanged = true;
+            return;
+        }
+        if (autobright::acceptTarget(targetGain, candidate, G.autoBrightMin,
+                                     G.autoBrightMax)) {
+            targetGain = candidate;
+        }
     }
-    if (ledGain <= minimum) {
-        ledGain = minimum;
-    }
 
-    if (ledGainOld != ledGain) {
+    if (targetGain < 0) {
+        return;
+    }
+    const float next = autobright::nextGain(ledGain, targetGain);
+    if (next != ledGain) {
+        ledGain = next;
         parametersChanged = true;
     }
 }
@@ -1832,6 +1860,7 @@ void ClockWork::loop(struct tm &tm) {
         config["i2cSdaPin"] = G.i2cSdaPin;
         config["i2cSclPin"] = G.i2cSclPin;
         config["autoBrightEnabled"] = G.autoBrightEnabled;
+        config["autoBrightInput"] = static_cast<uint8_t>(G.autoBrightInput);
         config["isRomanLanguage"] = usedClockType->isRomanLanguage();
         config["hasDreiviertel"] = usedClockType->hasDreiviertel();
         config["hasTwenty"] = usedClockType->hasTwenty();
@@ -1889,7 +1918,8 @@ void ClockWork::loop(struct tm &tm) {
         config["autoBrightPeak"] = G.autoBrightPeak;
         config["autoBrightSensor"] = (uint32_t)lux;
         config["autoBrightGain"] = (uint8_t)ledGain;
-        config["autoBrightSource"] = autoBrightUsingBH1750 ? "BH1750" : "LDR";
+        config["autoBrightSource"] = autoBrightSourceName();
+        config["autoBrightInput"] = static_cast<uint8_t>(G.autoBrightInput);
 
         sendJsonToClient(G.client_nr, config);
         break;

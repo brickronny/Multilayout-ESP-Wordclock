@@ -74,6 +74,8 @@ void printConfig() {
     Serial.printf("autoBrightMin    : %u\n", G.autoBrightMin);
     Serial.printf("autoBrightMax    : %u\n", G.autoBrightMax);
     Serial.printf("autoBrightPeak    : %u\n", G.autoBrightPeak);
+    Serial.printf("autoBrightInput    : %u\n",
+                  static_cast<unsigned>(G.autoBrightInput));
     Serial.printf("transitionDuration    : %u\n", G.transitionDuration);
     Serial.printf("transitionType    : %u\n", G.transitionType);
     Serial.printf("colorize    : %u\n", G.colorize);

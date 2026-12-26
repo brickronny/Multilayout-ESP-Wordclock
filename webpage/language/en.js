@@ -315,6 +315,10 @@ let TRANSLATION_EN_US = {
 			"twenty-to-twenty-two": "20:00 – 21:59",
 			"twenty-two-to-zero": "22:00 – 23:59",
 			"value-sensor": "Ambient light (lx)",
+			"input": "Light input",
+			"input-sensor": "Sensor on the clock (LDR / BH1750)",
+			"input-mqtt": "External over MQTT (e.g. Home Assistant)",
+			"help-input": "Where the ambient light comes from. With &quot;External&quot;, e.g. Home Assistant sends the lux value of a motion sensor to &lt;prefix&gt;/lux/set. The clock follows changes smoothly over a few seconds.",
 			"value-source": "Sensor source",
 			"value-gain": "LED brightness (%)",
 			"help-min": "Configuration of the minimum brightness:<br/>" +

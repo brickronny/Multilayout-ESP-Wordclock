@@ -8,6 +8,11 @@ private:
     uint16_t countMillisSpeed = 0;
     uint32_t previousMillis = 0;
     uint32_t lux = 0;
+    // Gain the shown ledGain moves towards; < 0 until the first measurement.
+    float targetGain = -1.0f;
+    // Ambient light received over MQTT (<prefix>/lux/set).
+    float externalLux = 0.0f;
+    bool externalLuxReceived = false;
     HardwareButtonController hardwareButtonController;
 
 private:
@@ -99,6 +104,8 @@ public:
     void initLedStrip(uint8_t num);
     void initHardwareButtons();
     uint32_t getLuxValue() const { return lux; }
+    void setExternalLux(float value);
+    const char *autoBrightSourceName() const;
 
     //------------------------------------------------------------------------------
     // Minute Functions

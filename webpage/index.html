@@ -321,6 +321,13 @@
 
                         <!-- Specific Brightness-automatic Start-->
                         <div class="specific-layout-brightness-auto">
+                            <div class="pure-control-group">
+                            <label for="auto-bright-input" data-i18next="settings.brightness.input"></label><select id="auto-bright-input" size="1">
+                                <option value="0" data-i18next="settings.brightness.input-sensor"></option>
+                                <option value="1" data-i18next="settings.brightness.input-mqtt"></option>
+                            </select>
+                            </div>
+                            <legend data-i18next="settings.brightness.help-input"></legend>
                             <br>
                             <div class="pure-control-group auto-bright-readings">
                             <div class="auto-bright-reading">

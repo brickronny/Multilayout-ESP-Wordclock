@@ -315,6 +315,10 @@ let TRANSLATION_DE_DE = {
 			"twenty-to-twenty-two": "20:00 – 21:59",
 			"twenty-two-to-zero": "22:00 – 23:59",
 			"value-sensor": "Umgebungslicht (lx)",
+			"input": "Lichtquelle",
+			"input-sensor": "Sensor an der Uhr (LDR / BH1750)",
+			"input-mqtt": "Von außen über MQTT (z. B. Home Assistant)",
+			"help-input": "Woher der Helligkeitswert kommt. Bei „Von außen“ schickt z. B. Home Assistant den Lux-Wert eines Bewegungsmelders an &lt;Präfix&gt;/lux/set. Die Uhr folgt Änderungen weich über einige Sekunden.",
 			"value-source": "Sensorquelle",
 			"value-gain": "LED Helligkeit (%)",
 			"help-min": "Konfiguration der minimalen Helligkeit:<br/>" +

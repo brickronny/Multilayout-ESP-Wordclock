@@ -398,6 +398,14 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload,
             G.autoBrightMax = clampToRange(split(payload, length, 9), 10, 100);
             G.autoBrightPeak =
                 clampToRange(split(payload, length, 12, 4), 10, 1500);
+            // Optional since the input setting was added: older pages send
+            // only the first four values.
+            if (length >= 19) {
+                const uint32_t input = split(payload, length, 16);
+                if (autoBrightInputIsValid(input)) {
+                    G.autoBrightInput = static_cast<AutoBrightInput>(input);
+                }
+            }
             break;
         }
 

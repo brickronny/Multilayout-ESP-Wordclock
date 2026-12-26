@@ -249,6 +249,10 @@ static const LabeledValue TRANSITION_DURATION[] = {
     {"Short", 1}, {"Medium", 2}, {"Long", 3}};
 
 // Return the label for a stored value, or fallback if the value is unknown.
+static const LabeledValue AUTO_BRIGHT_INPUTS[] = {
+    {"Sensor", static_cast<uint8_t>(AutoBrightInput::Sensor)},
+    {"MQTT", static_cast<uint8_t>(AutoBrightInput::Mqtt)}};
+
 static const char *labelForValue(const LabeledValue *table, size_t count,
                                  uint8_t value, const char *fallback) {
     for (size_t i = 0; i < count; i++) {
@@ -651,6 +655,8 @@ void Mqtt::init() {
     publishImageState();
 #endif
     publishTimerState();
+    mqttClient.subscribe(topic("auto_brightness_input/set").c_str());
+    mqttClient.subscribe(topic("lux/set").c_str());
     publishTextState();
     sendDiscovery(); // Re-announce entities so they self-heal after a
                      // broker restart or purge of retained config
@@ -905,6 +911,42 @@ void Mqtt::callback(char *receivedTopic, byte *payload, unsigned int length) {
             parametersChanged = true;
         }
 
+    // Ambient light from outside, plain number in lux ("123" or "123.4").
+    if (topicStr == topic("lux/set")) {
+        char *end = nullptr;
+        const float value = strtof(msg, &end);
+        if (end == msg || !isfinite(value)) {
+            Serial.print("MQTT: Ignoring lux value: ");
+            Serial.println(msg);
+            return;
+        }
+        if (mqttInstance) {
+            mqttInstance->clockWork.setExternalLux(value);
+        }
+        return;
+    }
+
+    if (topicStr == topic("auto_brightness_input/set")) {
+        uint8_t value;
+        if (valueForLabel(AUTO_BRIGHT_INPUTS,
+                          LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS), msg,
+                          value)) {
+            G.autoBrightInput = static_cast<AutoBrightInput>(value);
+            eeprom::write();
+            webStateChanged = true;
+        } else {
+            Serial.print("MQTT: Unknown auto brightness input: ");
+            Serial.println(msg);
+        }
+        mqttClient.publish(
+            topic("auto_brightness_input/state").c_str(),
+            labelForValue(AUTO_BRIGHT_INPUTS,
+                          LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS),
+                          static_cast<uint8_t>(G.autoBrightInput), "Sensor"),
+            true);
+        return;
+    }
+
         // Always echo the current retained state, even for invalid commands.
         mqttClient.publish(topic("auto_brightness/state").c_str(),
                            G.autoBrightEnabled ? "ON" : "OFF", true);
@@ -1033,8 +1075,7 @@ void Mqtt::sendState() {
         StaticJsonDocument<320> doc;
         doc["lux"] = round(clockWork.getLuxValue()); // Round lux value
         doc["led_gain"] = round(ledGain); // Convert to percent and round
-        doc["auto_brightness_source"] =
-            autoBrightUsingBH1750 ? "BH1750" : "LDR";
+        doc["auto_brightness_source"] = clockWork.autoBrightSourceName();
         doc["rssi"] = WiFi.RSSI();             // WiFi signal strength
         doc["ip"] = WiFi.localIP().toString(); // Current IP address
         doc["uptime"] = millis() / 1000;       // Seconds since boot
@@ -1090,6 +1131,12 @@ void Mqtt::sendState() {
     mqttClient.publish(topic("availability").c_str(), "online", true);
 }
 
+        mqttClient.publish(
+            topic("auto_brightness_input/state").c_str(),
+            labelForValue(AUTO_BRIGHT_INPUTS,
+                          LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS),
+                          static_cast<uint8_t>(G.autoBrightInput), "Sensor"),
+            true);
 //------------------------------------------------------------------------------
 
 /* Description:
@@ -1262,6 +1309,10 @@ void Mqtt::publishDiscoveryConfigs() {
 /*
  * image/set payload:
  *   {"frames": [{"pixels": "RRGGBB...", "ms": 200}, ...],
+    publishSelect(doc, unique_id, discoveryNode, "auto_brightness_input",
+                  "Auto Brightness Input", "mdi:lightbulb-auto-outline",
+                  AUTO_BRIGHT_INPUTS, LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS));
+
  *    "loops": 0, "duration": 0, "brightness": 80}
  * pixels: six hex digits per LED, letters row by row from the top left,
  * optionally followed by the minute LEDs 1..4. loops 0 = endless, duration in

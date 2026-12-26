@@ -83,6 +83,7 @@ void ensureEffectSpeed();
 void ensureMinuteVariant();
 void ensureWhiteType();
 void ensureMinuteLedCount();
+void ensureAutoBrightInput();
 void ensureWeatherData();
 
 LedStripInterface *activeLedStrip = nullptr;
@@ -470,6 +471,19 @@ void ensureMinuteLedCount() {
 
 //------------------------------------------------------------------------------
 
+void ensureAutoBrightInput() {
+    if (autoBrightInputIsValid(static_cast<uint32_t>(G.autoBrightInput))) {
+        return;
+    }
+
+    Serial.printf("Invalid auto brightness input %u in EEPROM, using the "
+                  "sensor\n",
+                  static_cast<unsigned>(G.autoBrightInput));
+    G.autoBrightInput = AutoBrightInput::Sensor;
+}
+
+//------------------------------------------------------------------------------
+
 void ensureWeatherData() {
 #ifdef OWM_CITY_ID
     static_assert(sizeof(OWM_CITY_ID) <= sizeof(G.openWeatherMap.cityid),
@@ -525,6 +539,7 @@ void setup() {
     ensureBuildType();
     ensureWhiteType();
     ensureMinuteLedCount();
+    ensureAutoBrightInput();
 
     //-------------------------------------
 
@@ -665,6 +680,7 @@ void setup() {
         G.autoBrightMin = 10;
         G.autoBrightMax = 80;
         G.autoBrightPeak = 750;
+        G.autoBrightInput = AutoBrightInput::Sensor;
         G.transitionType = 0; // Transition::NO_TRANSITION;
         G.transitionDuration = 2;
         G.colorize = 0;
