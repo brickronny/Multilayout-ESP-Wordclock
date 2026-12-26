@@ -6,6 +6,7 @@
 
 #include "Mqtt.h"
 
+#include "ColorTemperature.h"
 #include "Config.h"
 #include "ImageOverlay.h"
 #include "Led.h"
@@ -248,11 +249,11 @@ static const LabeledValue TRANSITION_COLORIZE[] = {
 static const LabeledValue TRANSITION_DURATION[] = {
     {"Short", 1}, {"Medium", 2}, {"Long", 3}};
 
-// Return the label for a stored value, or fallback if the value is unknown.
 static const LabeledValue AUTO_BRIGHT_INPUTS[] = {
     {"Sensor", static_cast<uint8_t>(AutoBrightInput::Sensor)},
     {"MQTT", static_cast<uint8_t>(AutoBrightInput::Mqtt)}};
 
+// Return the label for a stored value, or fallback if the value is unknown.
 static const char *labelForValue(const LabeledValue *table, size_t count,
                                  uint8_t value, const char *fallback) {
     for (size_t i = 0; i < count; i++) {
@@ -462,9 +463,11 @@ void Mqtt::processScrollingText(const JsonDocument &doc) {
 
 /* Description:
 
-This function processes the Home Assistant JSON light "color" key. Color changes
-are applied only when both HS components are present; brightness is left
-unchanged.
+This function processes the Home Assistant JSON light "color" and
+"color_temp" keys. Color changes are applied only when both HS components are
+present; a color temperature (Kelvin, see color_temp_kelvin in the discovery) is
+converted to hue/saturation like the web interface's temperature slider.
+Brightness is left unchanged.
 
 Input:
 
@@ -475,7 +478,23 @@ Output:
 None
 */
 
+// Last color temperature set over MQTT, 0 = none. It is reported back as long
+// as the shown color is still the one it produced (colortemp::matchesKelvin),
+// so a color picked later in the web interface switches HA back to HS.
+static uint16_t lastKelvin = 0;
+
 bool Mqtt::processColor(const JsonDocument &doc) {
+    if (doc.containsKey("color_temp")) {
+        const uint16_t kelvin =
+            colortemp::clampKelvin(doc["color_temp"].as<long>());
+        const colortemp::HueSat hs = colortemp::kelvinToHueSat(kelvin);
+        G.color[Foreground] = HsbColor(hs.hue / 360.0f, hs.saturation / 100.0f,
+                                       G.color[Foreground].B);
+        lastKelvin = kelvin;
+        parametersChanged = true;
+        webStateChanged = true;
+        return true;
+    }
     JsonObjectConst color = doc["color"];
     if (!color.isNull() && color.containsKey("h") && color.containsKey("s")) {
         // Convert values from Home Assistant (0-360 for Hue, 0-100 for
@@ -485,6 +504,7 @@ bool Mqtt::processColor(const JsonDocument &doc) {
 
         // Keep current brightness
         G.color[Foreground] = HsbColor(h, s, G.color[Foreground].B);
+        lastKelvin = 0;
         parametersChanged = true;
         webStateChanged = true;
         return true;
@@ -635,6 +655,8 @@ void Mqtt::init() {
     mqttClient.subscribe(topic("scrolltext/set").c_str());
     mqttClient.subscribe(topic("effect_speed/set").c_str());
     mqttClient.subscribe(topic("auto_brightness/set").c_str());
+    mqttClient.subscribe(topic("auto_brightness_input/set").c_str());
+    mqttClient.subscribe(topic("lux/set").c_str());
 #if IMAGE_MAX_FRAMES > 0
     mqttClient.subscribe(topic("image/set").c_str());
     mqttClient.subscribe(topic("image/clear").c_str());
@@ -655,8 +677,6 @@ void Mqtt::init() {
     publishImageState();
 #endif
     publishTimerState();
-    mqttClient.subscribe(topic("auto_brightness_input/set").c_str());
-    mqttClient.subscribe(topic("lux/set").c_str());
     publishTextState();
     sendDiscovery(); // Re-announce entities so they self-heal after a
                      // broker restart or purge of retained config
@@ -891,26 +911,6 @@ void Mqtt::callback(char *receivedTopic, byte *payload, unsigned int length) {
         return;
     }
 
-    // MQTT switch commands are plain ON/OFF payloads, not JSON.
-    if (topicStr == topic("auto_brightness/set")) {
-        bool autoBrightnessChanged = false;
-        if (strcmp(msg, "ON") == 0) {
-            G.autoBrightEnabled = 1;
-            Serial.println("MQTT: Auto Brightness ON");
-            autoBrightnessChanged = true;
-        } else if (strcmp(msg, "OFF") == 0) {
-            G.autoBrightEnabled = 0;
-            Serial.println("MQTT: Auto Brightness OFF");
-            autoBrightnessChanged = true;
-        } else {
-            Serial.print("MQTT: Unknown command: ");
-            Serial.println(msg);
-        }
-
-        if (autoBrightnessChanged) {
-            parametersChanged = true;
-        }
-
     // Ambient light from outside, plain number in lux ("123" or "123.4").
     if (topicStr == topic("lux/set")) {
         char *end = nullptr;
@@ -946,6 +946,26 @@ void Mqtt::callback(char *receivedTopic, byte *payload, unsigned int length) {
             true);
         return;
     }
+
+    // MQTT switch commands are plain ON/OFF payloads, not JSON.
+    if (topicStr == topic("auto_brightness/set")) {
+        bool autoBrightnessChanged = false;
+        if (strcmp(msg, "ON") == 0) {
+            G.autoBrightEnabled = 1;
+            Serial.println("MQTT: Auto Brightness ON");
+            autoBrightnessChanged = true;
+        } else if (strcmp(msg, "OFF") == 0) {
+            G.autoBrightEnabled = 0;
+            Serial.println("MQTT: Auto Brightness OFF");
+            autoBrightnessChanged = true;
+        } else {
+            Serial.print("MQTT: Unknown command: ");
+            Serial.println(msg);
+        }
+
+        if (autoBrightnessChanged) {
+            parametersChanged = true;
+        }
 
         // Always echo the current retained state, even for invalid commands.
         mqttClient.publish(topic("auto_brightness/state").c_str(),
@@ -1042,7 +1062,7 @@ None
 void Mqtt::sendState() {
     // Main status
     {
-        StaticJsonDocument<200> doc;
+        StaticJsonDocument<256> doc;
         doc["state"] = (led.getState()) ? "ON" : "OFF";
 
         // Calculate actual brightness value
@@ -1053,7 +1073,15 @@ void Mqtt::sendState() {
             actualBrightness = G.color[Foreground].B;
         }
         doc["brightness"] = round(actualBrightness * 255);
-        doc["color_mode"] = "hs";
+        if (lastKelvin != 0 &&
+            colortemp::matchesKelvin(G.color[Foreground].H,
+                                     G.color[Foreground].S, lastKelvin)) {
+            doc["color_mode"] = "color_temp";
+            doc["color_temp"] = lastKelvin;
+        } else {
+            lastKelvin = 0;
+            doc["color_mode"] = "hs";
+        }
 
         // Color as object with h and s
         JsonObject color = doc.createNestedObject("color");
@@ -1065,7 +1093,7 @@ void Mqtt::sendState() {
             doc["effect"] = effect;
         }
 
-        char buffer[200];
+        char buffer[256];
         serializeJson(doc, buffer);
         mqttClient.publish(topic("status").c_str(), buffer, true);
     }
@@ -1103,6 +1131,12 @@ void Mqtt::sendState() {
     {
         mqttClient.publish(topic("auto_brightness/state").c_str(),
                            G.autoBrightEnabled ? "ON" : "OFF", true);
+        mqttClient.publish(
+            topic("auto_brightness_input/state").c_str(),
+            labelForValue(AUTO_BRIGHT_INPUTS,
+                          LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS),
+                          static_cast<uint8_t>(G.autoBrightInput), "Sensor"),
+            true);
     }
 
     // Transition settings status (selects echo their labels)
@@ -1131,12 +1165,6 @@ void Mqtt::sendState() {
     mqttClient.publish(topic("availability").c_str(), "online", true);
 }
 
-        mqttClient.publish(
-            topic("auto_brightness_input/state").c_str(),
-            labelForValue(AUTO_BRIGHT_INPUTS,
-                          LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS),
-                          static_cast<uint8_t>(G.autoBrightInput), "Sensor"),
-            true);
 //------------------------------------------------------------------------------
 
 /* Description:
@@ -1185,7 +1213,13 @@ void Mqtt::publishDiscoveryConfigs() {
     doc["cmd_t"] = base + "/cmd";
     doc["brightness"] = true;
     doc["bri_scl"] = 255;
-    doc.createNestedArray("sup_clrm").add("hs");
+    JsonArray colorModes = doc.createNestedArray("sup_clrm");
+    colorModes.add("hs");
+    colorModes.add("color_temp");
+    // Color temperature in Kelvin instead of mireds, range of the web slider.
+    doc["color_temp_kelvin"] = true;
+    doc["min_kelvin"] = colortemp::MIN_KELVIN;
+    doc["max_kelvin"] = colortemp::MAX_KELVIN;
     doc["optimistic"] = false;
     doc["effect"] = true;
     JsonArray effectList = doc.createNestedArray("fx_list");
@@ -1275,6 +1309,10 @@ void Mqtt::publishDiscoveryConfigs() {
                   TRANSITION_DURATION,
                   LABELED_VALUE_COUNT(TRANSITION_DURATION));
 
+    publishSelect(doc, unique_id, discoveryNode, "auto_brightness_input",
+                  "Auto Brightness Input", "mdi:lightbulb-auto-outline",
+                  AUTO_BRIGHT_INPUTS, LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS));
+
     // Diagnostic sensors, all read from the shared diagnostics topic.
     publishDiagSensor(doc, unique_id, discoveryNode, "lux", "Illuminance",
                       "illuminance", "lx", "mdi:white-balance-sunny",
@@ -1309,10 +1347,6 @@ void Mqtt::publishDiscoveryConfigs() {
 /*
  * image/set payload:
  *   {"frames": [{"pixels": "RRGGBB...", "ms": 200}, ...],
-    publishSelect(doc, unique_id, discoveryNode, "auto_brightness_input",
-                  "Auto Brightness Input", "mdi:lightbulb-auto-outline",
-                  AUTO_BRIGHT_INPUTS, LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS));
-
  *    "loops": 0, "duration": 0, "brightness": 80}
  * pixels: six hex digits per LED, letters row by row from the top left,
  * optionally followed by the minute LEDs 1..4. loops 0 = endless, duration in
