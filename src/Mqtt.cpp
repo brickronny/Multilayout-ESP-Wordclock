@@ -1350,8 +1350,8 @@ void Mqtt::publishDiscoveryConfigs() {
  *    "loops": 0, "duration": 0, "brightness": 80}
  * pixels: six hex digits per LED, letters row by row from the top left,
  * optionally followed by the minute LEDs 1..4. loops 0 = endless, duration in
- * seconds 0 = no limit, brightness in percent (default: the clock's current
- * brightness).
+ * seconds 0 = no limit, brightness in percent (default: follows the
+ * clock's brightness, also while showing).
  * "layer": "behind" shows it dimmed behind the running time instead
  * ("front", the default, over it); then "intensity" in percent of the time's
  * brightness (default 50) and "halo" (default true: the letters next to the
@@ -1386,13 +1386,11 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
     }
 
     JsonArrayConst frames = doc["frames"].as<JsonArrayConst>();
-    uint8_t brightness;
-    if (doc.containsKey("brightness")) {
+    const bool ownBrightness = doc.containsKey("brightness");
+    uint8_t brightness = 255;
+    if (ownBrightness) {
         brightness = static_cast<uint8_t>(
             constrain(doc["brightness"].as<int>(), 0, 100) * 255 / 100);
-    } else {
-        brightness = static_cast<uint8_t>(
-            led.getColorbyPositionWithAppliedBrightness(Foreground).B * 255.f);
     }
 
     image::Result result = imageOverlay->begin(
@@ -1409,6 +1407,9 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
                               static_cast<int>(background::DEFAULT_INTENSITY),
                           0, 100)),
             doc["halo"] | true);
+        if (!ownBrightness) {
+            imageOverlay->followClock();
+        }
     }
     uint8_t index = 0;
     for (JsonObjectConst frame : frames) {
@@ -1559,7 +1560,7 @@ void Mqtt::publishTimerState() {
  * Only text is required. UTF-8, up to TEXT_MAX_CHARS characters. color
  * RRGGBB (default: the clock's foreground colour), ms per column (default:
  * the effect speed), loops passes (default 1, 0 = endless), duration in
- * seconds (0 = no limit), brightness in percent (default: the clock's).
+ * seconds (0 = no limit), brightness in percent (default: follows the clock's).
  * A newer picture or message replaces it; a running timer shows again after.
  */
 void Mqtt::processText(const byte *payload, unsigned int length) {
@@ -1584,12 +1585,10 @@ void Mqtt::processText(const byte *payload, unsigned int length) {
             error = "color must be RRGGBB";
         }
 
-        float brightness;
-        if (doc.containsKey("brightness")) {
+        const bool ownBrightness = doc.containsKey("brightness");
+        float brightness = 1.f;
+        if (ownBrightness) {
             brightness = constrain(doc["brightness"].as<int>(), 0, 100) / 100.f;
-        } else {
-            brightness =
-                led.getColorbyPositionWithAppliedBrightness(Foreground).B;
         }
         rgb = RgbColor(static_cast<uint8_t>(rgb.R * brightness + .5f),
                        static_cast<uint8_t>(rgb.G * brightness + .5f),
@@ -1600,7 +1599,8 @@ void Mqtt::processText(const byte *payload, unsigned int length) {
                 doc["text"] | "", usedClockType->rowsWordMatrix(),
                 usedClockType->colsWordMatrix(), rgb,
                 doc["ms"] | effectSpeedIntervalMillis(G.effectSpeed),
-                doc["loops"] | 1, doc["duration"] | 0, millis());
+                doc["loops"] | 1, doc["duration"] | 0, millis(),
+                !ownBrightness);
             if (e != text::Error::None) {
                 error = text::errorText(e);
             }

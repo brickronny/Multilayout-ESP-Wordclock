@@ -153,6 +153,14 @@ public:
         m_pending.halo = halo;
     }
 
+    /*
+     * Take the clock's brightness while showing instead of a fixed one: the
+     * colours stay unscaled (begin() with 255) and are scaled when drawn.
+     * Between begin() and commit().
+     */
+    void followClock() { m_pending.followsClock = true; }
+
+    bool followsClock() const { return m_active.followsClock; }
     bool behind() const { return m_active.behind; }
     uint8_t intensity() const { return m_active.intensity; }
     bool halo() const { return m_active.halo; }
@@ -282,6 +290,7 @@ private:
         uint32_t durationMs = 0;
         uint8_t brightness = 255;
         bool behind = false;
+        bool followsClock = false;
         uint8_t intensity = background::DEFAULT_INTENSITY;
         bool halo = true;
     };

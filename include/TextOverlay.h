@@ -54,11 +54,13 @@ public:
     /*
      * rows/cols: the front. ms: per column step (MIN_MS..MAX_MS).
      * loops: passes, 0 = endless; durationSeconds: 0 = no limit.
-     * colour is shown as given (scale it for brightness before).
+     * colour: scaled for brightness before, or with followsClock at full
+     * brightness and scaled by the clock's when drawn.
      */
     text::Error start(const char *utf8, uint8_t rows, uint8_t cols,
                       RgbColor colour, uint16_t ms, uint16_t loops,
-                      uint16_t durationSeconds, uint32_t nowMs) {
+                      uint16_t durationSeconds, uint32_t nowMs,
+                      bool followsClock = false) {
         if (rows < text::FONT_HEIGHT || cols == 0) {
             return text::Error::FrontTooSmall;
         }
@@ -85,6 +87,7 @@ public:
         m_rows = rows;
         m_cols = cols;
         m_colour = colour;
+        m_followsClock = followsClock;
         m_ms = ms < text::MIN_MS ? text::MIN_MS
                                  : (ms > text::MAX_MS ? text::MAX_MS : ms);
         m_loops = loops;
@@ -100,6 +103,7 @@ public:
     }
 
     bool active() const { return m_active; }
+    bool followsClock() const { return m_followsClock; }
 
     /* End now, without a last update (a picture replaces the text). */
     void clear() {
@@ -197,6 +201,7 @@ private:
     uint32_t m_startMs = 0;
     int32_t m_shownStep = -1;
     bool m_static = false;
+    bool m_followsClock = false;
     bool m_active = false;
     bool m_stopRequested = false;
 };

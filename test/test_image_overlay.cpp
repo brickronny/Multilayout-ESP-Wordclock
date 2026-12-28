@@ -211,6 +211,23 @@ void brightnessScalesTheColours() {
     check(frame[0].R == 128 && frame[0].G == 28 && frame[0].B == 6, message);
 }
 
+void aPictureCanFollowTheClock() {
+    ImageOverlay overlay(110, 4, 8);
+    overlay.begin(1, 0, 0, 255);
+    overlay.followClock();
+    overlay.setFrame(0, hexFrame(110, "C80000").c_str(), 0);
+    check(!overlay.followsClock(), "not before commit");
+    overlay.commit(0);
+    bool changed;
+    check(overlay.followsClock() && overlay.update(0, changed)[0].R == 0xC8,
+          "follows the clock, colours unscaled");
+
+    overlay.begin(1, 0, 0, 128);
+    overlay.setFrame(0, hexFrame(110, "C80000").c_str(), 0);
+    overlay.commit(0);
+    check(!overlay.followsClock(), "the next one has its own brightness");
+}
+
 } // namespace
 
 void aBackgroundKeepsItsColoursAndSettings() {
@@ -260,6 +277,7 @@ int main() {
     aNewImageReplacesTheRunningOne();
     stopEndsAtTheNextUpdate();
     brightnessScalesTheColours();
+    aPictureCanFollowTheClock();
 
     return report("image overlay");
 }

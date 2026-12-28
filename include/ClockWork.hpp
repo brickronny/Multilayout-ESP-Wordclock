@@ -2,6 +2,7 @@
 #include "Font.h"
 #include "I2CBus.h"
 #include "ImageOverlay.h"
+#include "OverlayLevel.h"
 #include "NeoMultiFeature.hpp"
 #include "OpenWeatherMap.h"
 #include "PowerLimitedLedStrip.h"
@@ -1542,6 +1543,7 @@ void ClockWork::calcClockface() {
 bool ClockWork::renderImageOverlay() {
     // Whether the last frame drawn was a picture over the whole front.
     static bool frontShown = false;
+    static OverlayLevel level;
 
     if (imageOverlay == nullptr || !imageOverlay->active()) {
         // Ended elsewhere, e.g. replaced by a text, which draws next.
@@ -1590,10 +1592,11 @@ bool ClockWork::renderImageOverlay() {
         changed = true;
     }
     frontShown = true;
-    if (changed) {
-        // Brightness was applied when the image was loaded.
+    if (level.update(
+            changed, imageOverlay->followsClock(),
+            led.getColorbyPositionWithAppliedBrightness(Foreground).B)) {
         drawOverlayFrame(frame, imageOverlay->cells(), imageOverlay->pixels(),
-                         1.f);
+                         level.level());
     }
     return true;
 }
@@ -1602,6 +1605,7 @@ bool ClockWork::renderImageOverlay() {
 
 bool ClockWork::renderTextOverlay() {
     static RgbColor frame[MAX_ROW_SIZE * MAX_COL_SIZE];
+    static OverlayLevel level;
 
     if (!textOverlay.active()) {
         return false;
@@ -1614,11 +1618,12 @@ bool ClockWork::renderTextOverlay() {
         }
         return false;
     }
-    if (changed) {
-        // Colour and brightness were set when the text was started.
+    if (level.update(
+            changed, textOverlay.followsClock(),
+            led.getColorbyPositionWithAppliedBrightness(Foreground).B)) {
         const uint16_t cells =
             usedClockType->rowsWordMatrix() * usedClockType->colsWordMatrix();
-        drawOverlayFrame(frame, cells, cells, 1.f);
+        drawOverlayFrame(frame, cells, cells, level.level());
     }
     return true;
 }
