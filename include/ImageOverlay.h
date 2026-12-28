@@ -162,8 +162,8 @@ public:
 
     /*
      * Dim white areas to `share` (0-1) of the coloured ones, see
-     * picture::balanceWhite(). Not for pictures behind the time. Between
-     * begin() and commit().
+     * picture::balanceWhite(). Behind the time only the white gets darker; the
+     * level stays with the intensity. Between begin() and commit().
      */
     void balanceWhite(WhiteType wType, float share) {
         m_pending.wType = wType;
@@ -171,9 +171,7 @@ public:
     }
 
     /* 1 = not balanced */
-    float whiteShare() const {
-        return m_active.behind ? 1.f : m_active.whiteShare;
-    }
+    float whiteShare() const { return m_active.whiteShare; }
     bool followsClock() const { return m_active.followsClock; }
     bool behind() const { return m_active.behind; }
     uint8_t intensity() const { return m_active.intensity; }
@@ -219,7 +217,7 @@ public:
                 return image::Result::MissingFrame;
             }
         }
-        if (m_pending.whiteShare < 1.f && !m_pending.behind) {
+        if (m_pending.whiteShare < 1.f) {
             const uint32_t n =
                 static_cast<uint32_t>(m_pending.frames) * m_pixels;
             for (uint32_t i = 0; i < n; i++) {

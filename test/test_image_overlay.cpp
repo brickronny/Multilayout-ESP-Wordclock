@@ -229,7 +229,7 @@ void aPictureCanFollowTheClock() {
     check(overlay.whiteShare() == 1.f, "white is not balanced by default");
 }
 
-void whiteIsBalancedOnlyOverTheFront() {
+void whiteIsBalancedOnBothLayers() {
     for (const bool behind : {false, true}) {
         ImageOverlay overlay(110, 4, 8);
         overlay.begin(1, 0, 0, 255);
@@ -239,9 +239,8 @@ void whiteIsBalancedOnlyOverTheFront() {
         overlay.commit(0);
         bool changed;
         const RgbColor *frame = overlay.update(0, changed);
-        check(frame[0].R == (behind ? 0xFF : 0x60) &&
-                  overlay.whiteShare() == (behind ? 1.f : .375f),
-              behind ? "behind the time white stays"
+        check(frame[0].R == 0x60 && overlay.whiteShare() == .375f,
+              behind ? "behind the time white is dimmed, too"
                      : "over the front white is dimmed");
     }
 }
@@ -296,7 +295,7 @@ int main() {
     stopEndsAtTheNextUpdate();
     brightnessScalesTheColours();
     aPictureCanFollowTheClock();
-    whiteIsBalancedOnlyOverTheFront();
+    whiteIsBalancedOnBothLayers();
 
     return report("image overlay");
 }
