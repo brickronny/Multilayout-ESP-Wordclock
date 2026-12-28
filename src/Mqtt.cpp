@@ -1566,7 +1566,7 @@ void Mqtt::publishTimerState() {
  *    "duration": 0, "brightness": 80}
  * Only text is required. UTF-8, up to TEXT_MAX_CHARS characters. color
  * RRGGBB (default: the clock's foreground colour), ms per column (default:
- * the effect speed), loops passes (default 1, 0 = endless), duration in
+ * 80), loops passes (default 1, 0 = endless), duration in
  * seconds (0 = no limit), brightness in percent (default: follows the clock's).
  * A newer picture or message replaces it; a running timer shows again after.
  */
@@ -1615,7 +1615,7 @@ void Mqtt::processText(const byte *payload, unsigned int length) {
             const text::Error e = textOverlay.start(
                 doc["text"] | "", usedClockType->rowsWordMatrix(),
                 usedClockType->colsWordMatrix(), rgb,
-                doc["ms"] | effectSpeedIntervalMillis(G.effectSpeed),
+                doc["ms"] | text::DEFAULT_MS,
                 doc["loops"] | 1, doc["duration"] | 0, millis(),
                 !ownBrightness, whiteShare);
             if (e != text::Error::None) {

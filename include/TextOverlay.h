@@ -30,6 +30,7 @@ constexpr uint8_t GLYPH_ROWS = 8;            // 7 rows plus a descender row
 constexpr uint8_t FONT_HEIGHT = 7;
 constexpr uint16_t MIN_MS = 20;
 constexpr uint16_t MAX_MS = 1000;
+constexpr uint16_t DEFAULT_MS = 80; // easy to read on the CLT3
 
 enum class Error : uint8_t { None, Empty, TooLong, FrontTooSmall };
 
