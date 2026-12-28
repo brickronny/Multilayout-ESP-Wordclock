@@ -681,6 +681,7 @@ void setup() {
         G.autoBrightMax = 80;
         G.autoBrightPeak = 750;
         G.autoBrightInput = AutoBrightInput::Sensor;
+        G.autoBrightOffset = autobright::encodeOffset(0);
         G.transitionType = 0; // Transition::NO_TRANSITION;
         G.transitionDuration = 2;
         G.colorize = 0;

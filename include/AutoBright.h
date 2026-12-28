@@ -16,6 +16,8 @@
  * - nextGain(): the shown gain follows the target in small relative steps once
  *   per second (the word clock redraws once per second), so a light switched
  *   on or off fades the clock over a few seconds instead of a jump.
+ * - withOffset(): the user's correction in steps, each 15 % brighter or
+ *   darker, so a step looks the same in a dark and in a bright room.
  */
 
 enum class AutoBrightInput : uint8_t {
@@ -35,6 +37,39 @@ constexpr float DEAD_BAND = 2.0f;
 constexpr float STEP_RATIO = 1.12f;
 // ... and at least this many percentage points (so it also leaves 0 %).
 constexpr float MIN_STEP = 0.5f;
+
+// The user's offset in steps, and what one step multiplies the gain with.
+constexpr int8_t OFFSET_MAX = 10;
+constexpr float OFFSET_RATIO = 1.15f;
+
+/*
+ * Stored as 1..21, so both erased flash (0xFF) and a zeroed byte from an older
+ * build mean "no offset".
+ */
+inline uint8_t encodeOffset(int offset) {
+    if (offset > OFFSET_MAX) {
+        offset = OFFSET_MAX;
+    } else if (offset < -OFFSET_MAX) {
+        offset = -OFFSET_MAX;
+    }
+    return static_cast<uint8_t>(offset + OFFSET_MAX + 1);
+}
+
+inline int8_t decodeOffset(uint8_t stored) {
+    if (stored == 0 || stored > 2 * OFFSET_MAX + 1) {
+        return 0;
+    }
+    return static_cast<int8_t>(stored - OFFSET_MAX - 1);
+}
+
+// The gain to show: may leave min..max, but stays visible and within 100 %.
+inline float withOffset(float gain, int8_t offset) {
+    if (offset == 0) {
+        return gain;
+    }
+    const float shown = gain * powf(OFFSET_RATIO, offset);
+    return shown < 1.0f ? 1.0f : (shown > 100.0f ? 100.0f : shown);
+}
 
 inline float gainForLux(float lux, float minGain, float maxGain, float peak) {
     const float lower = fminf(minGain, maxGain);

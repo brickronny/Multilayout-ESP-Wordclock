@@ -105,6 +105,7 @@ public:
     void initHardwareButtons();
     uint32_t getLuxValue() const { return lux; }
     void setExternalLux(float value);
+    void setAutoBrightOffset(int offset);
     const char *autoBrightSourceName() const;
 
     //------------------------------------------------------------------------------

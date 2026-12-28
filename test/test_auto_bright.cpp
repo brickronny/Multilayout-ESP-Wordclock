@@ -68,9 +68,29 @@ void inputValidation() {
     check(!autoBrightInputIsValid(255), "erased flash (0xFF) is not");
 }
 
+void offsetCorrectsTheGain() {
+    check(withOffset(26, 0) == 26, "no offset changes nothing");
+    check(fabsf(withOffset(26, 1) - 29.9f) < .01f, "one step up is 15 %");
+    check(fabsf(withOffset(withOffset(26, 3), -3) - 26) < .01f,
+          "steps down undo steps up");
+    check(withOffset(80, 10) == 100, "never above 100 %");
+    check(withOffset(2, -10) == 1, "never dark");
+    bool same = true;
+    for (int i = -OFFSET_MAX; i <= OFFSET_MAX; i++) {
+        same = same && decodeOffset(encodeOffset(i)) == i;
+    }
+    check(same, "stored and read back");
+    check(decodeOffset(0) == 0 && decodeOffset(255) == 0,
+          "settings from an older build have no offset");
+    check(decodeOffset(encodeOffset(50)) == 10 &&
+              decodeOffset(encodeOffset(-50)) == -10,
+          "limited to the range");
+}
+
 } // namespace
 
 int main() {
+    offsetCorrectsTheGain();
     mappingIsLinearAndClamped();
     deadBandIgnoresNoise();
     gainApproachesGradually();

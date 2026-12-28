@@ -658,6 +658,7 @@ void Mqtt::init() {
     mqttClient.subscribe(topic("auto_brightness/set").c_str());
     mqttClient.subscribe(topic("auto_brightness_input/set").c_str());
     mqttClient.subscribe(topic("lux/set").c_str());
+    mqttClient.subscribe(topic("auto_brightness_offset/set").c_str());
 #if IMAGE_MAX_FRAMES > 0
     mqttClient.subscribe(topic("image/set").c_str());
     mqttClient.subscribe(topic("image/clear").c_str());
@@ -927,6 +928,27 @@ void Mqtt::callback(char *receivedTopic, byte *payload, unsigned int length) {
         return;
     }
 
+    // Correction of the automatic brightness in steps, -10..10.
+    if (topicStr == topic("auto_brightness_offset/set")) {
+        char *end = nullptr;
+        const float value = strtof(msg, &end);
+        if (end == msg || !isfinite(value)) {
+            Serial.print("MQTT: Ignoring auto brightness offset: ");
+            Serial.println(msg);
+            return;
+        }
+        const uint8_t before = G.autoBrightOffset;
+        if (mqttInstance) {
+            mqttInstance->clockWork.setAutoBrightOffset(static_cast<int>(
+                lroundf(constrain(value, -100.f, 100.f))));
+            if (G.autoBrightOffset != before) {
+                eeprom::write();
+            }
+            mqttInstance->sendState();
+        }
+        return;
+    }
+
     if (topicStr == topic("auto_brightness_input/set")) {
         uint8_t value;
         if (valueForLabel(AUTO_BRIGHT_INPUTS,
@@ -1133,6 +1155,9 @@ void Mqtt::sendState() {
         mqttClient.publish(topic("auto_brightness/state").c_str(),
                            G.autoBrightEnabled ? "ON" : "OFF", true);
         mqttClient.publish(
+            topic("auto_brightness_offset/state").c_str(),
+            String(autobright::decodeOffset(G.autoBrightOffset)).c_str(), true);
+        mqttClient.publish(
             topic("auto_brightness_input/state").c_str(),
             labelForValue(AUTO_BRIGHT_INPUTS,
                           LABELED_VALUE_COUNT(AUTO_BRIGHT_INPUTS),
@@ -1297,6 +1322,20 @@ void Mqtt::publishDiscoveryConfigs() {
     doc["pl_off"] = "OFF";
     publishJsonStream(
         discoveryTopic("switch", discoveryNode + "_auto_brightness"), doc);
+
+    // Number entity to correct the automatic brightness.
+    beginDiscovery(doc, unique_id);
+    doc["uniq_id"] = unique_id + "_auto_brightness_offset";
+    doc["name"] = "Auto Brightness Offset";
+    doc["ic"] = "mdi:brightness-percent";
+    doc["stat_t"] = base + "/auto_brightness_offset/state";
+    doc["cmd_t"] = base + "/auto_brightness_offset/set";
+    doc["min"] = -autobright::OFFSET_MAX;
+    doc["max"] = autobright::OFFSET_MAX;
+    doc["step"] = 1;
+    publishJsonStream(
+        discoveryTopic("number", discoveryNode + "_auto_brightness_offset"),
+        doc);
 
     // Transition settings.
     publishSelect(doc, unique_id, discoveryNode, "transition_type",

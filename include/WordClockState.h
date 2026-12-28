@@ -307,6 +307,7 @@ struct GLOBAL {
     uint8_t minuteLedCount;
     // Appended last so stored settings from older builds keep their layout.
     AutoBrightInput autoBrightInput;
+    uint8_t autoBrightOffset; // see autobright::decodeOffset()
 };
 extern GLOBAL G;
 

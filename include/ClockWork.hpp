@@ -36,7 +36,8 @@ Automatic Brightness Control (enabled/disabled by G.autoBrightEnabled)
    on <prefix>/lux/set.
 2. Derive the target gain for the LEDs 0.0 - 100.0% (AutoBright.h), ignoring
    changes inside a small dead band.
-3. Move the shown ledGain one small step towards it; when it changed, set
+3. Move the shown ledGain one small step towards it, corrected by the user's
+   G.autoBrightOffset; when it changed, set
    parametersChanged = true. Called once per second.
 
 Inputs:
@@ -54,6 +55,16 @@ void ClockWork::setExternalLux(float value) {
     externalLuxReceived = true;
 }
 
+/* A correction by the user shows at once, without the slow following. */
+void ClockWork::setAutoBrightOffset(int offset) {
+    G.autoBrightOffset = autobright::encodeOffset(offset);
+    if (G.autoBrightEnabled == 1 && targetGain >= 0) {
+        ledGain = autobright::withOffset(
+            targetGain, autobright::decodeOffset(G.autoBrightOffset));
+        parametersChanged = true;
+    }
+}
+
 const char *ClockWork::autoBrightSourceName() const {
     if (G.autoBrightInput == AutoBrightInput::Mqtt) {
         return "MQTT";
@@ -67,10 +78,12 @@ void ClockWork::loopAutoBrightLogic() {
         return;
     }
 
+    const int8_t offset = autobright::decodeOffset(G.autoBrightOffset);
+
     if (G.autoBrightMin == G.autoBrightMax) {
         // If min and max are identical, nothing needs to be measured.
-        ledGain = G.autoBrightMax;
-        targetGain = ledGain;
+        targetGain = G.autoBrightMax;
+        ledGain = autobright::withOffset(targetGain, offset);
         return;
     }
 
@@ -119,7 +132,7 @@ void ClockWork::loopAutoBrightLogic() {
         if (targetGain < 0) {
             // First value after start or after switching on: no fade.
             targetGain = candidate;
-            ledGain = candidate;
+            ledGain = autobright::withOffset(candidate, offset);
             parametersChanged = true;
             return;
         }
@@ -132,7 +145,8 @@ void ClockWork::loopAutoBrightLogic() {
     if (targetGain < 0) {
         return;
     }
-    const float next = autobright::nextGain(ledGain, targetGain);
+    const float next = autobright::nextGain(
+        ledGain, autobright::withOffset(targetGain, offset));
     if (next != ledGain) {
         ledGain = next;
         parametersChanged = true;
