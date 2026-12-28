@@ -3,6 +3,7 @@
  */
 
 #include "PictureColor.h"
+#include "TimerOverlay.h"
 
 #include "support/check.h"
 
@@ -139,9 +140,31 @@ void levelUsesTheWholeRange() {
     check(bounded, "colours not darker, white not brighter than the clock");
 }
 
+/* The countdown is drawn with the same steps as a picture. */
+void timerColours() {
+    auto led = [](RgbColor c) {
+        return picture::balanceWhite(picture::toLed(c, WhiteType::WarmWhite),
+                                     WhiteType::WarmWhite, .375f);
+    };
+    const RgbColor red = led(timer::ALERT);
+    check(red.R == 255 && red.G < 16 && red.B < 16, "timer: red, not pink");
+    const RgbColor orange = led(timer::SECONDS);
+    check(orange.R == 255 && orange.G > 45 && orange.G < 90 && orange.B < 8,
+          "timer: orange, not yellow");
+    const RgbwColor minutes =
+        rgbw::convert(led(timer::MINUTES), WhiteType::WarmWhite, true);
+    check(minutes.W >= 90 && minutes.W <= 97 && minutes.R < 4 &&
+              minutes.G < 4 && minutes.B < 4,
+          "timer: minutes on the white LED only, balanced");
+    const RgbwColor dim =
+        rgbw::convert(led(timer::DIM), WhiteType::WarmWhite, true);
+    check(dim.W > 10 && dim.W < minutes.W / 3, "timer: ring stays dim");
+}
+
 } // namespace
 
 int main() {
+    timerColours();
     whiteIsBalanced();
     levelUsesTheWholeRange();
     whitesAndPureColoursStay();

@@ -3,6 +3,7 @@
 #include "I2CBus.h"
 #include "ImageOverlay.h"
 #include "OverlayLevel.h"
+#include "PictureColor.h"
 #include "NeoMultiFeature.hpp"
 #include "OpenWeatherMap.h"
 #include "PowerLimitedLedStrip.h"
@@ -1634,6 +1635,7 @@ bool ClockWork::renderTextOverlay() {
 
 bool ClockWork::renderTimerOverlay() {
     static RgbColor frame[timer::PIXELS];
+    static OverlayLevel level;
 
     bool changed = false;
     const timer::State state = timerOverlay.update(millis(), frame, changed);
@@ -1651,13 +1653,21 @@ bool ClockWork::renderTimerOverlay() {
         timerShown = true;
         changed = true;
     }
-    if (changed) {
-        drawOverlayFrame(
-            frame, timer::CELLS, timer::PIXELS,
-            led.getColorbyPositionWithAppliedBrightness(Foreground).B);
-        if (mqttInstance) {
-            mqttInstance->publishTimerState();
+    const float whiteShare = G.Colortype == Grbw ? PICTURE_WHITE_SHARE : 1.f;
+    if (level.update(
+            changed, true,
+            picture::balancedLevel(
+                led.getColorbyPositionWithAppliedBrightness(Foreground).B,
+                whiteShare))) {
+        static RgbColor leds[timer::PIXELS]; // frame stays in screen colours
+        for (uint16_t i = 0; i < timer::PIXELS; i++) {
+            leds[i] = picture::balanceWhite(picture::toLed(frame[i], G.wType),
+                                            G.wType, whiteShare);
         }
+        drawOverlayFrame(leds, timer::CELLS, timer::PIXELS, level.level());
+    }
+    if (changed && mqttInstance) {
+        mqttInstance->publishTimerState();
     }
     return true;
 }
