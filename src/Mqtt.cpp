@@ -1416,7 +1416,7 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
             break;
         }
         result = imageOverlay->setFrame(index++, frame["pixels"] | "",
-                                        frame["ms"] | 0);
+                                        frame["ms"] | 0, G.wType);
     }
     if (result == image::Result::Ok) {
         result = imageOverlay->commit(millis());

@@ -207,7 +207,8 @@ void brightnessScalesTheColours() {
     const RgbColor *frame = overlay.update(0, changed);
     snprintf(message, sizeof(message), "FF8040 at 128/255 -> %02X%02X%02X",
              frame[0].R, frame[0].G, frame[0].B);
-    check(frame[0].R == 128 && frame[0].G == 64 && frame[0].B == 32, message);
+    // FF8040 becomes FF380C for the LEDs (PictureColor.h), then half of it.
+    check(frame[0].R == 128 && frame[0].G == 28 && frame[0].B == 6, message);
 }
 
 } // namespace

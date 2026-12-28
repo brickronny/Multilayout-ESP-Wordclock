@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PictureColor.h"
 #include "Render/BackgroundLayer.h"
 #include <NeoPixelBus.h>
 #include <new>
@@ -14,7 +15,8 @@
  *
  * A frame is one hex string with six digits (RRGGBB) per pixel: the letters
  * row by row from the top left, optionally followed by the minute LEDs in
- * minute order (1..4). Loading happens into a pending buffer; a broken message
+ * minute order (1..4). The colours are screen colours and are converted for the
+ * LEDs once while loading (PictureColor.h). Loading happens into a pending buffer; a broken message
  * never disturbs the image that is showing.
  */
 
@@ -155,7 +157,8 @@ public:
     uint8_t intensity() const { return m_active.intensity; }
     bool halo() const { return m_active.halo; }
 
-    image::Result setFrame(uint8_t index, const char *hex, uint16_t ms) {
+    image::Result setFrame(uint8_t index, const char *hex, uint16_t ms,
+                           WhiteType wType = WhiteType::WarmWhite) {
         if (m_pending.colours == nullptr || index >= m_pending.frames) {
             return image::Result::BadFrameIndex;
         }
@@ -171,6 +174,9 @@ public:
         }
         if (!image::parseHexPixels(hex, count, dest)) {
             return image::Result::BadPixels;
+        }
+        for (uint16_t i = 0; i < count; i++) {
+            dest[i] = picture::toLed(dest[i], wType);
         }
         for (uint16_t i = count; i < m_pixels; i++) {
             dest[i] = RgbColor(0, 0, 0);
