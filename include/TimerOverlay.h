@@ -6,9 +6,9 @@
 /*
  * A countdown started from outside (MQTT topic timer/set), shown on top of
  * the current mode on a 10 x 11 front, like ImageOverlay. Variant A stacks
- * minutes (top) and seconds (bottom) in 3x5 digits; variant B shows big 4x7
- * minutes inside a 38-pixel seconds ring and switches to big seconds in the
- * last minute. The last 10 s are red; at zero the display blinks red for the
+ * minutes (top) and seconds (bottom) in 3x5 digits; variant B shows 3x6
+ * minutes inside a 38-pixel seconds ring, one pixel clear of it, and switches
+ * to seconds in the last minute. The last 10 s are red; at zero the display blinks red for the
  * alarm time, then the clock takes over again.
  */
 
@@ -25,7 +25,7 @@ const uint32_t MAX_SECONDS = 99 * 60 + 59;
 const RgbColor MINUTES(0xFF, 0xB4, 0x6B);
 const RgbColor SECONDS(0xFF, 0x8A, 0x1F);
 const RgbColor ALERT(0xFF, 0x3B, 0x3B);
-const RgbColor DIM(0x3D, 0x3C, 0x38);
+const RgbColor DIM(0x0F, 0x0F, 0x0E); // elapsed part of the ring
 const RgbColor OFF(0, 0, 0);
 
 enum class Variant : uint8_t { A, B };
@@ -39,12 +39,19 @@ const uint8_t DIGITS_3X5[10][5] = {
     {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7},
 };
 
-// 4x7 digits, one row per entry, bit 3 = left column.
-const uint8_t DIGITS_4X7[10][7] = {
-    {6, 9, 9, 9, 9, 9, 6},   {2, 6, 2, 2, 2, 2, 7},  {6, 9, 1, 2, 4, 8, 15},
-    {14, 1, 1, 6, 1, 1, 14}, {9, 9, 9, 15, 1, 1, 1}, {15, 8, 14, 1, 1, 9, 6},
-    {6, 8, 8, 14, 9, 9, 6},  {15, 1, 2, 2, 4, 4, 4}, {6, 9, 9, 6, 9, 9, 6},
-    {6, 9, 9, 7, 1, 1, 6},
+// 3x6 digits, row by row: brightness of each pixel in percent. Drawn by hand
+// on the real clock; the dimmer pixels round off corners.
+const uint8_t DIGITS_3X6[10][18] = {
+    {20, 100, 20, 100, 0, 100, 100, 0, 100, 100, 0, 100, 100, 0, 100, 20, 100, 20},
+    {0, 100, 0, 100, 100, 0, 0, 100, 0, 0, 100, 0, 0, 100, 0, 100, 100, 100},
+    {20, 100, 20, 100, 0, 100, 0, 0, 100, 0, 100, 0, 100, 0, 0, 100, 100, 100},
+    {100, 100, 20, 0, 0, 100, 33, 100, 10, 0, 0, 100, 0, 0, 100, 100, 100, 33},
+    {0, 0, 100, 0, 100, 100, 100, 0, 100, 100, 100, 100, 0, 0, 100, 0, 0, 100},
+    {100, 100, 100, 100, 0, 0, 100, 100, 20, 0, 0, 100, 0, 0, 100, 100, 100, 20},
+    {20, 100, 100, 100, 0, 0, 100, 100, 20, 100, 0, 100, 100, 0, 100, 20, 100, 20},
+    {100, 100, 100, 0, 0, 100, 0, 20, 100, 0, 100, 20, 0, 100, 0, 0, 100, 0},
+    {20, 100, 20, 100, 0, 100, 20, 100, 20, 100, 0, 100, 100, 0, 100, 20, 100, 20},
+    {20, 100, 20, 100, 0, 100, 100, 0, 100, 20, 100, 100, 0, 0, 100, 100, 100, 20},
 };
 
 inline void set(RgbColor *frame, uint8_t row, uint8_t col, RgbColor c) {
@@ -62,13 +69,17 @@ inline void digit3x5(RgbColor *frame, uint8_t value, uint8_t row0, uint8_t col0,
     }
 }
 
-inline void digit4x7(RgbColor *frame, uint8_t value, uint8_t row0, uint8_t col0,
+inline RgbColor shade(RgbColor c, uint8_t percent) {
+    return RgbColor((c.R * percent + 50) / 100, (c.G * percent + 50) / 100,
+                    (c.B * percent + 50) / 100);
+}
+
+inline void digit3x6(RgbColor *frame, uint8_t value, uint8_t row0, uint8_t col0,
                      RgbColor c) {
-    for (uint8_t r = 0; r < 7; r++) {
-        for (uint8_t k = 0; k < 4; k++) {
-            if (DIGITS_4X7[value][r] & (8 >> k)) {
-                set(frame, row0 + r, col0 + k, c);
-            }
+    for (uint8_t i = 0; i < 18; i++) {
+        const uint8_t percent = DIGITS_3X6[value][i];
+        if (percent > 0) {
+            set(frame, row0 + i / 3, col0 + i % 3, shade(c, percent));
         }
     }
 }
@@ -128,8 +139,8 @@ inline void render(uint32_t remaining, Variant variant, bool alarmOn,
     const bool bigSeconds = minutes == 0;
     const uint32_t shown = bigSeconds ? seconds : minutes;
     const RgbColor c = red ? ALERT : (bigSeconds ? SECONDS : MINUTES);
-    digit4x7(frame, shown / 10, 1, 1, c);
-    digit4x7(frame, shown % 10, 1, 6, c);
+    digit3x6(frame, shown / 10, 2, 2, c);
+    digit3x6(frame, shown % 10, 2, 6, c);
 }
 
 } // namespace timer

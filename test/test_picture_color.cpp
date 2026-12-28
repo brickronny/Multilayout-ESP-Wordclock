@@ -158,7 +158,7 @@ void timerColours() {
           "timer: minutes on the white LED only, balanced");
     const RgbwColor dim =
         rgbw::convert(led(timer::DIM), WhiteType::WarmWhite, true);
-    check(dim.W > 10 && dim.W < minutes.W / 3, "timer: ring stays dim");
+    check(dim.W > 3 && dim.W < minutes.W / 10, "timer: ring stays dim");
 }
 
 } // namespace
