@@ -1386,11 +1386,16 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
     }
 
     JsonArrayConst frames = doc["frames"].as<JsonArrayConst>();
+    const float whiteShare = G.Colortype == Grbw ? PICTURE_WHITE_SHARE : 1.f;
     const bool ownBrightness = doc.containsKey("brightness");
     uint8_t brightness = 255;
     if (ownBrightness) {
         brightness = static_cast<uint8_t>(
-            constrain(doc["brightness"].as<int>(), 0, 100) * 255 / 100);
+            picture::balancedLevel(
+                constrain(doc["brightness"].as<int>(), 0, 100) / 100.f,
+                whiteShare) *
+                255.f +
+            .5f);
     }
 
     image::Result result = imageOverlay->begin(
@@ -1407,6 +1412,7 @@ void Mqtt::processImage(const byte *payload, unsigned int length) {
                               static_cast<int>(background::DEFAULT_INTENSITY),
                           0, 100)),
             doc["halo"] | true);
+        imageOverlay->balanceWhite(G.wType, whiteShare);
         if (!ownBrightness) {
             imageOverlay->followClock();
         }

@@ -248,6 +248,10 @@
 // warm white strip) up to full output, same colour. More light at the cost of
 // more current - consider POWER_LIMIT_MILLIAMPS.
 #define RGBW_MAXIMIZE_OUTPUT true
+// RGBW strips only: in pictures (image/set) white areas get this share of the
+// level of the coloured ones, because the white LED is much brighter than the
+// colour LEDs. Judged by eye on the CLT3 (SK6812 RGBW, warm white); 1 = off.
+#define PICTURE_WHITE_SHARE 0.375f
 #define DEFAULT_HUE 120
 #define DEFAULT_BRIGHTNESS 100
 

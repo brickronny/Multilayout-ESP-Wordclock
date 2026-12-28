@@ -160,6 +160,20 @@ public:
      */
     void followClock() { m_pending.followsClock = true; }
 
+    /*
+     * Dim white areas to `share` (0-1) of the coloured ones, see
+     * picture::balanceWhite(). Not for pictures behind the time. Between
+     * begin() and commit().
+     */
+    void balanceWhite(WhiteType wType, float share) {
+        m_pending.wType = wType;
+        m_pending.whiteShare = share;
+    }
+
+    /* 1 = not balanced */
+    float whiteShare() const {
+        return m_active.behind ? 1.f : m_active.whiteShare;
+    }
     bool followsClock() const { return m_active.followsClock; }
     bool behind() const { return m_active.behind; }
     uint8_t intensity() const { return m_active.intensity; }
@@ -203,6 +217,15 @@ public:
             if (!m_pending.loaded[i]) {
                 release(m_pending);
                 return image::Result::MissingFrame;
+            }
+        }
+        if (m_pending.whiteShare < 1.f && !m_pending.behind) {
+            const uint32_t n =
+                static_cast<uint32_t>(m_pending.frames) * m_pixels;
+            for (uint32_t i = 0; i < n; i++) {
+                m_pending.colours[i] = picture::balanceWhite(
+                    m_pending.colours[i], m_pending.wType,
+                    m_pending.whiteShare);
             }
         }
         // Behind the time the level follows the clock live, see
@@ -291,6 +314,8 @@ private:
         uint8_t brightness = 255;
         bool behind = false;
         bool followsClock = false;
+        WhiteType wType = WhiteType::WarmWhite;
+        float whiteShare = 1.f;
         uint8_t intensity = background::DEFAULT_INTENSITY;
         bool halo = true;
     };

@@ -226,6 +226,24 @@ void aPictureCanFollowTheClock() {
     overlay.setFrame(0, hexFrame(110, "C80000").c_str(), 0);
     overlay.commit(0);
     check(!overlay.followsClock(), "the next one has its own brightness");
+    check(overlay.whiteShare() == 1.f, "white is not balanced by default");
+}
+
+void whiteIsBalancedOnlyOverTheFront() {
+    for (const bool behind : {false, true}) {
+        ImageOverlay overlay(110, 4, 8);
+        overlay.begin(1, 0, 0, 255);
+        overlay.setLayer(behind, 50, true);
+        overlay.balanceWhite(WhiteType::WarmWhite, .375f);
+        overlay.setFrame(0, hexFrame(110, "FFB46B").c_str(), 0);
+        overlay.commit(0);
+        bool changed;
+        const RgbColor *frame = overlay.update(0, changed);
+        check(frame[0].R == (behind ? 0xFF : 0x60) &&
+                  overlay.whiteShare() == (behind ? 1.f : .375f),
+              behind ? "behind the time white stays"
+                     : "over the front white is dimmed");
+    }
 }
 
 } // namespace
@@ -278,6 +296,7 @@ int main() {
     stopEndsAtTheNextUpdate();
     brightnessScalesTheColours();
     aPictureCanFollowTheClock();
+    whiteIsBalancedOnlyOverTheFront();
 
     return report("image overlay");
 }

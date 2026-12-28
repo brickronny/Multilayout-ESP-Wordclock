@@ -84,9 +84,66 @@ void noStepInGradients() {
     check(largestStep <= 4, message);
 }
 
+void whiteIsBalanced() {
+    const float share = .375f;
+    const RgbColor wall = picture::balanceWhite(
+        warm(0xFFB46B), WhiteType::WarmWhite, share);
+    snprintf(message, sizeof(message), "warm white -> %02X%02X%02X", wall.R,
+             wall.G, wall.B);
+    check(wall.R == 0x60 && wall.G == 0x44 && wall.B == 0x28, message);
+
+    for (const uint32_t rgb : {0xFF3B3Bu, 0x3D8BFFu, 0xA0622Du, 0x3CCF4Eu}) {
+        const RgbColor in = warm(rgb);
+        const RgbColor out =
+            picture::balanceWhite(in, WhiteType::WarmWhite, share);
+        snprintf(message, sizeof(message), "%06X stays as it is",
+                 static_cast<unsigned>(rgb));
+        check(in.R == out.R && in.G == out.G && in.B == out.B, message);
+    }
+
+    // Red to warm white: the white channel rises to its limit and stays.
+    int highest = 0;
+    int lowestAfter = 255;
+    for (int i = 0; i <= 1000; i++) {
+        const RgbColor c = picture::balanceWhite(
+            picture::toLed(RgbColor(255, 180 * i / 1000, 107 * i / 1000),
+                           WhiteType::WarmWhite),
+            WhiteType::WarmWhite, share);
+        const int w = rgbw::convert(c, WhiteType::WarmWhite, true).W;
+        highest = fmax(highest, w);
+        if (highest > 90) {
+            lowestAfter = fmin(lowestAfter, w);
+        }
+    }
+    snprintf(message, sizeof(message), "white in the gradient: %d, then >= %d",
+             highest, lowestAfter);
+    check(highest <= 99 && lowestAfter >= 88, message);
+}
+
+void levelUsesTheWholeRange() {
+    const float share = .375f;
+    check(picture::balancedLevel(0.f, share) == 0.f &&
+              picture::balancedLevel(1.f, share) == 1.f,
+          "0 and 100 % stay");
+    check(picture::balancedLevel(.4f, 1.f) == .4f, "share 1 changes nothing");
+    bool rising = true;
+    bool bounded = true;
+    for (int i = 1; i <= 100; i++) {
+        const float b = i / 100.f;
+        const float level = picture::balancedLevel(b, share);
+        rising = rising && level > picture::balancedLevel(b - .01f, share);
+        // Colours never darker than before, white never above the time.
+        bounded = bounded && level >= b && level * share <= b + .0001f;
+    }
+    check(rising, "every step of the brightness shows");
+    check(bounded, "colours not darker, white not brighter than the clock");
+}
+
 } // namespace
 
 int main() {
+    whiteIsBalanced();
+    levelUsesTheWholeRange();
     whitesAndPureColoursStay();
     redsStayRed();
     brightnessIsKept();

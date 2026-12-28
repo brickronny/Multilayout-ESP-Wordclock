@@ -1594,7 +1594,9 @@ bool ClockWork::renderImageOverlay() {
     frontShown = true;
     if (level.update(
             changed, imageOverlay->followsClock(),
-            led.getColorbyPositionWithAppliedBrightness(Foreground).B)) {
+            picture::balancedLevel(
+                led.getColorbyPositionWithAppliedBrightness(Foreground).B,
+                imageOverlay->whiteShare()))) {
         drawOverlayFrame(frame, imageOverlay->cells(), imageOverlay->pixels(),
                          level.level());
     }

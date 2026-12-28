@@ -57,4 +57,45 @@ inline RgbColor toLed(RgbColor colour, WhiteType wType) {
     return RgbColor(channel(colour.R), channel(colour.G), channel(colour.B));
 }
 
+/*
+ * The white LED is much brighter than the colour LEDs at the same level, so in
+ * a picture white areas outshine the coloured ones. balanceWhite() dims a
+ * colour (as given by toLed()) so that its white channel does not exceed
+ * `share` (0-1) of its largest channel; colours with little white stay as they
+ * are. Limiting the channel that is really sent keeps gradients monotonic.
+ */
+inline RgbColor balanceWhite(RgbColor colour, WhiteType wType, float share) {
+    const float limit =
+        share * rgbw::max3(colour.R, colour.G, colour.B);
+    const uint8_t white = rgbw::convert(colour, wType, true).W;
+    if (white <= limit) {
+        return colour;
+    }
+    const float factor = limit / white;
+    return RgbColor(static_cast<uint8_t>(colour.R * factor + .5f),
+                    static_cast<uint8_t>(colour.G * factor + .5f),
+                    static_cast<uint8_t>(colour.B * factor + .5f));
+}
+
+/*
+ * Level (0-1) to draw a balanced picture with at the clock's brightness.
+ *
+ * Dim, it is 1 / share times the brightness: white is as bright as the time
+ * and the colours are raised to match. Towards full brightness, where the
+ * colour LEDs have no reserve left, it bends to 1, so the brightness control
+ * works over its whole range. share 1: the brightness itself.
+ */
+inline float balancedLevel(float brightness, float share) {
+    if (share >= 1.f || share <= 0.f) {
+        return brightness;
+    }
+    if (brightness <= 0.f) {
+        return 0.f;
+    }
+    if (brightness >= 1.f) {
+        return 1.f;
+    }
+    return 1.f - powf(1.f - brightness, 1.f / share);
+}
+
 } // namespace picture
