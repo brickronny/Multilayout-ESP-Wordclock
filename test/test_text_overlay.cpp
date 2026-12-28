@@ -236,9 +236,20 @@ void millisWrapAround() {
           "still running across the millis() wrap");
 }
 
+void whiteShareBelongsToTheMessage() {
+    TextOverlay t;
+    t.start("HI", ROWS, COLS, RED, 100, 1, 0, 0, true, .375f);
+    check(t.followsClock() && t.whiteShare() == .375f,
+          "a colour of its own brings its white share");
+    t.start("HI", ROWS, COLS, RED, 100, 1, 0, 0, true);
+    check(t.whiteShare() == 1.f,
+          "the next message in the clock's colour is not balanced");
+}
+
 } // namespace
 
 int main() {
+    whiteShareBelongsToTheMessage();
     shortTextStandsCentred();
     longTextScrollsInFromTheRight();
     endsAfterItsLoops();

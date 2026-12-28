@@ -55,12 +55,13 @@ public:
      * rows/cols: the front. ms: per column step (MIN_MS..MAX_MS).
      * loops: passes, 0 = endless; durationSeconds: 0 = no limit.
      * colour: scaled for brightness before, or with followsClock at full
-     * brightness and scaled by the clock's when drawn.
+     * brightness and scaled by the clock's when drawn. whiteShare: how much
+     * picture::balanceWhite() limited the white of the colour, 1 = not at all.
      */
     text::Error start(const char *utf8, uint8_t rows, uint8_t cols,
                       RgbColor colour, uint16_t ms, uint16_t loops,
                       uint16_t durationSeconds, uint32_t nowMs,
-                      bool followsClock = false) {
+                      bool followsClock = false, float whiteShare = 1.f) {
         if (rows < text::FONT_HEIGHT || cols == 0) {
             return text::Error::FrontTooSmall;
         }
@@ -88,6 +89,7 @@ public:
         m_cols = cols;
         m_colour = colour;
         m_followsClock = followsClock;
+        m_whiteShare = whiteShare;
         m_ms = ms < text::MIN_MS ? text::MIN_MS
                                  : (ms > text::MAX_MS ? text::MAX_MS : ms);
         m_loops = loops;
@@ -104,6 +106,7 @@ public:
 
     bool active() const { return m_active; }
     bool followsClock() const { return m_followsClock; }
+    float whiteShare() const { return m_whiteShare; }
 
     /* End now, without a last update (a picture replaces the text). */
     void clear() {
@@ -202,6 +205,7 @@ private:
     int32_t m_shownStep = -1;
     bool m_static = false;
     bool m_followsClock = false;
+    float m_whiteShare = 1.f;
     bool m_active = false;
     bool m_stopRequested = false;
 };

@@ -9,6 +9,7 @@
 #include "ColorTemperature.h"
 #include "Config.h"
 #include "ImageOverlay.h"
+#include "PictureColor.h"
 #include "Led.h"
 #include "TextOverlay.h"
 #include "TimerOverlay.h"
@@ -1590,11 +1591,21 @@ void Mqtt::processText(const byte *payload, unsigned int length) {
         if (*hex != '\0' && !image::parseHexPixels(hex, 1, &rgb)) {
             error = "color must be RRGGBB";
         }
+        // A colour of its own is a screen colour like those of a picture; the
+        // clock's foreground colour is already meant for the LEDs.
+        float whiteShare = 1.f;
+        if (*hex != '\0') {
+            whiteShare = G.Colortype == Grbw ? PICTURE_WHITE_SHARE : 1.f;
+            rgb = picture::balanceWhite(picture::toLed(rgb, G.wType), G.wType,
+                                        whiteShare);
+        }
 
         const bool ownBrightness = doc.containsKey("brightness");
         float brightness = 1.f;
         if (ownBrightness) {
-            brightness = constrain(doc["brightness"].as<int>(), 0, 100) / 100.f;
+            brightness = picture::balancedLevel(
+                constrain(doc["brightness"].as<int>(), 0, 100) / 100.f,
+                whiteShare);
         }
         rgb = RgbColor(static_cast<uint8_t>(rgb.R * brightness + .5f),
                        static_cast<uint8_t>(rgb.G * brightness + .5f),
@@ -1606,7 +1617,7 @@ void Mqtt::processText(const byte *payload, unsigned int length) {
                 usedClockType->colsWordMatrix(), rgb,
                 doc["ms"] | effectSpeedIntervalMillis(G.effectSpeed),
                 doc["loops"] | 1, doc["duration"] | 0, millis(),
-                !ownBrightness);
+                !ownBrightness, whiteShare);
             if (e != text::Error::None) {
                 error = text::errorText(e);
             }

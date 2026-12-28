@@ -1623,7 +1623,9 @@ bool ClockWork::renderTextOverlay() {
     }
     if (level.update(
             changed, textOverlay.followsClock(),
-            led.getColorbyPositionWithAppliedBrightness(Foreground).B)) {
+            picture::balancedLevel(
+                led.getColorbyPositionWithAppliedBrightness(Foreground).B,
+                textOverlay.whiteShare()))) {
         const uint16_t cells =
             usedClockType->rowsWordMatrix() * usedClockType->colsWordMatrix();
         drawOverlayFrame(frame, cells, cells, level.level());
