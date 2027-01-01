@@ -256,11 +256,14 @@
 // modelled to hit the requested white (ColorTemperature.h). Relative luminous
 // flux of the dies at full drive and the temperature of the white LED per
 // WHITE_LEDTYPE. Defaults: typical 5050 SK6812/WS2812.
+// CLT3 (SK6812 RGBW, warm white): matched by eye against Hue lamps at 2500,
+// 3000, 3500, 4500 and 5500 K (01.01.2027) - the white LED is warmer and
+// brighter, the blue dies weaker than typical.
 #define CCT_RED_FLUX 1.4
-#define CCT_GREEN_FLUX 3.2
-#define CCT_BLUE_FLUX 0.75
-#define CCT_WHITE_FLUX 5.5
-#define CCT_WARM_WHITE_KELVIN 3000
+#define CCT_GREEN_FLUX 3.84
+#define CCT_BLUE_FLUX 0.3
+#define CCT_WHITE_FLUX 9.0
+#define CCT_WARM_WHITE_KELVIN 2550
 #define CCT_NEUTRAL_WHITE_KELVIN 4300
 #define CCT_COLD_WHITE_KELVIN 6500
 #define DEFAULT_HUE 120
