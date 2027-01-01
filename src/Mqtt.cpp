@@ -467,7 +467,8 @@ void Mqtt::processScrollingText(const JsonDocument &doc) {
 This function processes the Home Assistant JSON light "color" and
 "color_temp" keys. Color changes are applied only when both HS components are
 present; a color temperature (Kelvin, see color_temp_kelvin in the discovery) is
-converted to hue/saturation like the web interface's temperature slider.
+converted to the hue/saturation that makes the fitted strip (RGB or RGBW with
+its white LED type) emit that temperature, see ColorTemperature.h.
 Brightness is left unchanged.
 
 Input:
@@ -488,7 +489,8 @@ bool Mqtt::processColor(const JsonDocument &doc) {
     if (doc.containsKey("color_temp")) {
         const uint16_t kelvin =
             colortemp::clampKelvin(doc["color_temp"].as<long>());
-        const colortemp::HueSat hs = colortemp::kelvinToHueSat(kelvin);
+        const colortemp::HueSat hs =
+            colortemp::kelvinToHueSat(kelvin, G.Colortype == Grbw, G.wType);
         G.color[Foreground] = HsbColor(hs.hue / 360.0f, hs.saturation / 100.0f,
                                        G.color[Foreground].B);
         lastKelvin = kelvin;
@@ -1098,7 +1100,8 @@ void Mqtt::sendState() {
         doc["brightness"] = round(actualBrightness * 255);
         if (lastKelvin != 0 &&
             colortemp::matchesKelvin(G.color[Foreground].H,
-                                     G.color[Foreground].S, lastKelvin)) {
+                                     G.color[Foreground].S, lastKelvin,
+                                     G.Colortype == Grbw, G.wType)) {
             doc["color_mode"] = "color_temp";
             doc["color_temp"] = lastKelvin;
         } else {
