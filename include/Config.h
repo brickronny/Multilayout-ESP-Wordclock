@@ -252,6 +252,17 @@
 // level of the coloured ones, because the white LED is much brighter than the
 // colour LEDs. Judged by eye on the CLT3 (SK6812 RGBW, warm white); 1 = off.
 #define PICTURE_WHITE_SHARE 0.375f
+// Colour temperature from Home Assistant (Kelvin): the strip's light is
+// modelled to hit the requested white (ColorTemperature.h). Relative luminous
+// flux of the dies at full drive and the temperature of the white LED per
+// WHITE_LEDTYPE. Defaults: typical 5050 SK6812/WS2812.
+#define CCT_RED_FLUX 1.4
+#define CCT_GREEN_FLUX 3.2
+#define CCT_BLUE_FLUX 0.75
+#define CCT_WHITE_FLUX 5.5
+#define CCT_WARM_WHITE_KELVIN 3000
+#define CCT_NEUTRAL_WHITE_KELVIN 4300
+#define CCT_COLD_WHITE_KELVIN 6500
 #define DEFAULT_HUE 120
 #define DEFAULT_BRIGHTNESS 100
 

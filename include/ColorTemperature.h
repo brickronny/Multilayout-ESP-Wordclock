@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Config.h"
 #include "RgbwConversion.h"
 #include "WordClockState.h"
 
@@ -29,9 +30,11 @@
  *    to exactly these levels.
  *
  * The resulting RGB is expressed as hue/saturation at full value, so the
- * clock's brightness handling is unchanged. The emitter values are generic;
- * real LEDs differ by roughly +/- 200 K, but the result stays on the Planck
- * locus (no green or pink tint) over the whole range.
+ * clock's brightness handling is unchanged. The emitter values default to
+ * typical LEDs; strips differ a lot (white LED temperature and brightness,
+ * weak blue dies), so Config.h can set measured ones (CCT_*). Calibrate by eye
+ * against lamps of known temperature: set the clock's colour so it matches,
+ * at several temperatures, and fit the values to these pairs.
  */
 
 namespace colortemp {
@@ -51,13 +54,39 @@ struct Emitter {
     double flux; // relative luminous flux at full drive
 };
 
-// Typical 5050 SK6812/WS2812 colour dies and a white die of the same package.
-constexpr Emitter RED{0.6977, 0.3022, 1.4};
-constexpr Emitter GREEN{0.1724, 0.7468, 3.2};
-constexpr Emitter BLUE{0.1355, 0.0399, 0.75};
-constexpr double WHITE_FLUX = 5.5;
-// Nominal temperatures of the white LED per WhiteType (see Config.h).
-constexpr uint16_t WHITE_KELVIN[3] = {3000, 4300, 6500};
+// Luminous flux and white LED temperatures come from Config.h (CCT_*), with
+// the values of typical 5050 SK6812/WS2812 LEDs as defaults.
+#ifndef CCT_RED_FLUX
+#define CCT_RED_FLUX 1.4
+#endif
+#ifndef CCT_GREEN_FLUX
+#define CCT_GREEN_FLUX 3.2
+#endif
+#ifndef CCT_BLUE_FLUX
+#define CCT_BLUE_FLUX 0.75
+#endif
+#ifndef CCT_WHITE_FLUX
+#define CCT_WHITE_FLUX 5.5
+#endif
+#ifndef CCT_WARM_WHITE_KELVIN
+#define CCT_WARM_WHITE_KELVIN 3000
+#endif
+#ifndef CCT_NEUTRAL_WHITE_KELVIN
+#define CCT_NEUTRAL_WHITE_KELVIN 4300
+#endif
+#ifndef CCT_COLD_WHITE_KELVIN
+#define CCT_COLD_WHITE_KELVIN 6500
+#endif
+
+// Chromaticities of typical 5050 colour dies.
+constexpr Emitter RED{0.6977, 0.3022, CCT_RED_FLUX};
+constexpr Emitter GREEN{0.1724, 0.7468, CCT_GREEN_FLUX};
+constexpr Emitter BLUE{0.1355, 0.0399, CCT_BLUE_FLUX};
+constexpr double WHITE_FLUX = CCT_WHITE_FLUX;
+// Temperature of the white LED per WhiteType.
+constexpr uint16_t WHITE_KELVIN[3] = {CCT_WARM_WHITE_KELVIN,
+                                      CCT_NEUTRAL_WHITE_KELVIN,
+                                      CCT_COLD_WHITE_KELVIN};
 
 inline uint16_t clampKelvin(long kelvin) {
     if (kelvin < MIN_KELVIN) {
