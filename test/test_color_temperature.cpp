@@ -95,24 +95,26 @@ void emitsTheRequestedWhite() {
 }
 
 void warmWhiteStripUsesItsWhiteLed() {
-    // 3000 K on a 3000 K white LED: (almost) only the white channel.
-    const HueSat hs = kelvinToHueSat(3000, true, WhiteType::WarmWhite);
+    // The white LED's own temperature: (almost) only the white channel.
+    const HueSat hs =
+        kelvinToHueSat(WHITE_KELVIN[0], true, WhiteType::WarmWhite);
     const RgbwColor out = rgbw::convert(
         RgbColor(HsbColor(hs.hue / 360.0f, hs.saturation / 100.0f, 1.0f)),
         WhiteType::WarmWhite, true);
     check(out.W == 255 && out.R <= 3 && out.G <= 3 && out.B <= 3,
-          "3000 K on a warm white strip is the white LED");
+          "the white LED's own temperature is the white LED");
 }
 
 void coolerIsBluer() {
     // The former screen formula gave nearly the same tint for 4700 and 8300 K
     // on a warm white strip; now a cooler request adds blue.
+    // Blue relative to white, as the levels are scaled to full output.
     const auto blue = [](long k) {
         const HueSat hs = kelvinToHueSat(k, true, WhiteType::WarmWhite);
-        return rgbw::convert(RgbColor(HsbColor(hs.hue / 360.0f,
-                                               hs.saturation / 100.0f, 1.0f)),
-                             WhiteType::WarmWhite, true)
-            .B;
+        const RgbwColor o = rgbw::convert(
+            RgbColor(HsbColor(hs.hue / 360.0f, hs.saturation / 100.0f, 1.0f)),
+            WhiteType::WarmWhite, true);
+        return o.W > 0 ? static_cast<float>(o.B) / o.W : 1e9f;
     };
     check(blue(3500) < blue(4700) && blue(4700) < blue(8300),
           "more blue the cooler it gets");
