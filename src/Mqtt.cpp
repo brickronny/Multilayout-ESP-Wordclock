@@ -5,6 +5,7 @@
 #include "WordClockTypes/ClockType.hpp"
 
 #include "Mqtt.h"
+#include "ScreenColor.h"
 
 #include "ColorTemperature.h"
 #include "Config.h"
@@ -485,6 +486,9 @@ None
 // so a color picked later in the web interface switches HA back to HS.
 static uint16_t lastKelvin = 0;
 
+// Last HS colour set over MQTT and what it became on the LEDs.
+static screencolor::Memory requestedColor;
+
 bool Mqtt::processColor(const JsonDocument &doc) {
     if (doc.containsKey("color_temp")) {
         const uint16_t kelvin =
@@ -505,8 +509,13 @@ bool Mqtt::processColor(const JsonDocument &doc) {
         float h = constrain(color["h"].as<float>(), 0, 360) / 360.0f;
         float s = constrain(color["s"].as<float>(), 0, 100) / 100.0f;
 
+        // A screen colour: correct it for the linear LEDs and remember what
+        // was asked for, which is what gets reported back (ScreenColor.h).
+        const screencolor::HueSat shown = screencolor::toLed(h, s, G.wType);
+        requestedColor.remember({h, s}, shown);
+
         // Keep current brightness
-        G.color[Foreground] = HsbColor(h, s, G.color[Foreground].B);
+        G.color[Foreground] = HsbColor(shown.h, shown.s, G.color[Foreground].B);
         lastKelvin = 0;
         parametersChanged = true;
         webStateChanged = true;
@@ -1110,9 +1119,12 @@ void Mqtt::sendState() {
         }
 
         // Color as object with h and s
+        // The colour as it was asked for, while it is still the one shown.
+        const screencolor::HueSat reported = requestedColor.report(
+            G.color[Foreground].H, G.color[Foreground].S);
         JsonObject color = doc.createNestedObject("color");
-        color["h"] = round(G.color[Foreground].H * 360); // Hue 0-360
-        color["s"] = round(G.color[Foreground].S * 100); // Saturation 0-100
+        color["h"] = round(reported.h * 360); // Hue 0-360
+        color["s"] = round(reported.s * 100); // Saturation 0-100
 
         const char *effect = getEffectName();
         if (effect) {
