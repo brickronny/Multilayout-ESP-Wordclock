@@ -53,6 +53,8 @@ public:
     // Pixel set Functions
     //------------------------------------------------------------------------------
     void setState(const bool newState);
+    /* Fades the output in or out when the on/off state changed elsewhere. */
+    void tick();
     void setPixel(uint16_t ledIndex, HsbColor color);
     void setPixel(uint8_t row, uint8_t col, HsbColor color);
     void setbyFrontMatrix(ColorPosition position = Foreground,
@@ -64,6 +66,8 @@ public:
     void setMinutePixels(const RgbColor colors[4]);
     void setbySecondArray(ColorPosition position = Foreground);
     void setbyColorMatrix(const ColorMatrix &matrix);
+    /* The colour a face cell stands for, see setbyColorMatrix(). */
+    HsbColor cellColor(const RgbColor &cell) const;
     void setBitmapSymbol(BitmapSymbol symbolNum, HsbColor color);
     void setBitmapSymbol(BitmapSymbol symbolNum, HsbColor from, HsbColor to);
     void setSingle(uint8_t wait);

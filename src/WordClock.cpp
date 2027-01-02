@@ -973,6 +973,7 @@ void loop() {
     // Render Pipeline
     //------------------------------------------------
     renderPipeline.loop(tm); // must be called periodically
+    led.tick();              // fading in and out
 
     //------------------------------------------------
     // Clockwork

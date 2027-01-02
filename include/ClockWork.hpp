@@ -361,13 +361,12 @@ void ClockWork::initLedStrip(uint8_t num) {
     }
 #endif
 
-#if POWER_LIMIT_MILLIAMPS > 0
     // Wraps the strip before anything is drawn, so the boot animations are
-    // limited as well.
+    // limited as well. Always there: it is also the output stage (float
+    // levels, fading in and out); a limit of 0 only turns the limiting off.
     activeLedStrip = new PowerLimitedLedStrip(
         activeLedStrip, ledCount, POWER_LIMIT_MILLIAMPS,
         POWER_LIMIT_MILLIAMPS_PER_CHANNEL);
-#endif
 }
 
 //------------------------------------------------------------------------------

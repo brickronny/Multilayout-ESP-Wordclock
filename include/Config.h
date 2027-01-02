@@ -36,6 +36,14 @@
 #define POWER_LIMIT_MILLIAMPS_PER_CHANNEL 20
 
 //--------------------------------------------------------------------------
+// Switching on and off
+//--------------------------------------------------------------------------
+// The clock fades in and out like a smart bulb instead of switching hard, in
+// ms; 0 switches at once. The fade is even to the eye, not in LED levels.
+#define LED_FADE_ON_MS 600
+#define LED_FADE_OFF_MS 800
+
+//--------------------------------------------------------------------------
 // Pictures and animations over MQTT (topic <prefix>/image/set)
 //--------------------------------------------------------------------------
 // Largest accepted message in bytes and most frames per animation. The MQTT

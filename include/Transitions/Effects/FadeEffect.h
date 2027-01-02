@@ -20,7 +20,7 @@ public:
 
         for (uint8_t col = 0; col < context.out.cols(); col++) {
             for (uint8_t row = 0; row < context.out.rows(); row++) {
-                context.out[row][col].changeRgb(linearBlendCell(
+                context.out[row][col].changeRgb(perceptualBlendCell(
                     context.from[row][col], context.to[row][col], progress));
             }
         }

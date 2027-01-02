@@ -1,4 +1,5 @@
 #include "Led.h"
+#include <math.h>
 
 #include "Config.h"
 #include "Font.h"
@@ -200,6 +201,28 @@ void Led::shiftColumnToRight() {
 // Pixel set Functions
 //------------------------------------------------------------------------------
 
+/* What the output stage was last told: faded in or out. */
+static bool outputOn = true;
+
+void Led::tick() {
+    if (activeLedStrip == nullptr) {
+        return;
+    }
+    const uint32_t now = millis();
+    // Brightness set from 0 to more (or back) without setState(): the output
+    // follows, so a dark clock never stays dark because of a fade.
+    const bool on = getState();
+    if (on != outputOn) {
+        outputOn = on;
+        activeLedStrip->setOutputLevel(on ? 1.f : 0.f,
+                                       on ? LED_FADE_ON_MS : LED_FADE_OFF_MS,
+                                       now);
+    }
+    activeLedStrip->tick(now);
+}
+
+//------------------------------------------------------------------------------
+
 void Led::setState(const bool newState) {
     static float storedBrightness[ColorPositionCount];
     static bool hasStoredBrightness = false;
@@ -207,6 +230,14 @@ void Led::setState(const bool newState) {
     if (newState == getState()) {
         return;
     }
+
+    // First, so a fade-out holds the frame the clock shows right now.
+    if (activeLedStrip != nullptr) {
+        activeLedStrip->setOutputLevel(
+            newState ? 1.f : 0.f, newState ? LED_FADE_ON_MS : LED_FADE_OFF_MS,
+            millis());
+    }
+    outputOn = newState;
 
     if (newState) {
         for (uint8_t i = 0; i < ColorPositionCount; i++) {
@@ -230,9 +261,10 @@ void Led::setState(const bool newState) {
 
 void Led::setPixel(uint16_t ledIndex, HsbColor color) {
     if (G.Colortype == Grbw) {
-        activeLedStrip->setRgbwPixel(
-            ledIndex,
-            rgbw::convert(RgbColor(color), G.wType, RGBW_MAXIMIZE_OUTPUT));
+        // Float all the way to the LED levels: dimming before the white
+        // channel is split off would decide the mix by rounding.
+        activeLedStrip->setRgbwPixelF(
+            ledIndex, rgbw::convertF(color, G.wType, RGBW_MAXIMIZE_OUTPUT));
     } else {
         activeLedStrip->setRgbPixel(ledIndex, color);
     }
@@ -330,9 +362,44 @@ void Led::setbyColorMatrix(const ColorMatrix &matrix) {
             const RgbfColor &cell = matrix[row][col];
             setPixel(mirroredRow(row, matrix.rows()),
                      mirroredCol(col, matrix.cols()),
-                     HsbColor{RgbColor(cell.R, cell.G, cell.B)});
+                     cellColor(RgbColor(cell.R, cell.G, cell.B)));
         }
     }
+}
+
+//------------------------------------------------------------------------------
+
+/*
+ * The face holds 8-bit colours with the brightness already applied. A dim warm
+ * white is then something like (7, 3, 0): the hue is lost, and converted as it
+ * stands the white LED would drop out. A cell that is the foreground or
+ * background colour at some level - within the rounding of 8 bits, which
+ * covers the letters and every fade between a colour and black - is drawn as
+ * that exact colour at the level of its largest channel. Anything else
+ * (gradients, effects, pictures) is taken as it is.
+ */
+HsbColor Led::cellColor(const RgbColor &cell) const {
+    const uint8_t largest = rgbw::max3(cell.R, cell.G, cell.B);
+    if (largest == 0) {
+        return HsbColor(0.f, 0.f, 0.f);
+    }
+    const float level = largest / 255.f;
+    const ColorPosition candidates[2] = {Foreground, Background};
+    for (ColorPosition position : candidates) {
+        HsbColor reference = G.color[position];
+        reference.B = level;
+        float r, g, b;
+        rgbw::hsbToRgb(reference, r, g, b);
+        // The face colour is truncated to 8 bits and a fade then rounds its
+        // scaled copy: up to 1.5 steps apart. Checked on fades from 2200 to
+        // 4000 K down to 4/255: every cell is recognised.
+        if (fabsf(cell.R - r * 255.f) <= 1.5f &&
+            fabsf(cell.G - g * 255.f) <= 1.5f &&
+            fabsf(cell.B - b * 255.f) <= 1.5f) {
+            return reference;
+        }
+    }
+    return HsbColor(RgbColor(cell.R, cell.G, cell.B));
 }
 
 //------------------------------------------------------------------------------

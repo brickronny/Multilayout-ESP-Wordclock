@@ -1,5 +1,7 @@
 #pragma once
 
+#include <math.h>
+
 #include "Render/ColorMatrix.h"
 #include "Transitions/TransitionType.h"
 #include <time.h>
@@ -92,6 +94,27 @@ inline RgbColor linearBlendCell(const RgbfColor &from, const RgbfColor &to,
                                 float progress) {
     RgbColor blend;
     return blend.LinearBlend(from, to, progress);
+}
+
+/*
+ * Blend as the eye sees it: each channel is interpolated in a space where
+ * equal steps look equal (gamma 2.2), so a letter fading out dims evenly to
+ * the end instead of hanging bright and dropping off at the last frames.
+ */
+inline RgbColor perceptualBlendCell(const RgbfColor &from, const RgbfColor &to,
+                                    float progress) {
+    constexpr float GAMMA = 2.2f;
+    auto channel = [&](uint8_t a, uint8_t b) -> uint8_t {
+        if (a == b) {
+            return a;
+        }
+        const float pa = powf(a / 255.f, 1.f / GAMMA);
+        const float pb = powf(b / 255.f, 1.f / GAMMA);
+        const float v = powf(pa + (pb - pa) * progress, GAMMA) * 255.f;
+        return static_cast<uint8_t>(v + .5f);
+    };
+    return RgbColor(channel(from.R, to.R), channel(from.G, to.G),
+                    channel(from.B, to.B));
 }
 
 inline uint8_t brightestChannel(const RgbColor &color) {

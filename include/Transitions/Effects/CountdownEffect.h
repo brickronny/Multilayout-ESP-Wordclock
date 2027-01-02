@@ -6,8 +6,11 @@
 #include <Arduino.h>
 
 /*
- * The last minute of the year: 59 down to 0, one digit change per second, each
- * digit in its own hue. The clock face is not shown at all while this runs.
+ * The last minute of the year: 59 down to 0, each number in its own hue. The
+ * number comes from the wall clock (59 - second), not from counting steps: the
+ * animation can be restarted during the minute (a redraw of the clock face
+ * does that), which used to put the count back to 59 and, with a restart every
+ * second, froze it there. The fireworks take over with the next minute.
  */
 class CountdownEffect : public ITransitionEffect {
 public:
@@ -15,29 +18,21 @@ public:
         if (context.time == nullptr) {
             return 0;
         }
+        if (context.phase == 1) {
+            context.delayMs = 50;
+            m_shown = -1;
+        }
 
         const int8_t second = static_cast<int8_t>(context.time->tm_sec);
-        if (second == m_lastSecond) {
-            return context.phase;
+        const int8_t number = second >= 59 ? 0 : 59 - second;
+        if (number != m_shown) {
+            m_shown = number;
+            m_countDown = number;
+            context.out.fill(context.background);
+            drawNumber(context);
         }
-
-        if (context.phase == 1) { // Initialize at start of animation
-            context.delayMs = 50;
-            m_lastSecond = 0;
-            m_countDown = 59;
-        }
-        if (m_countDown < 0) { // Countdown finished?
-            m_lastSecond = 0;
-            m_countDown = 59;
-            return 0;
-        }
-        m_lastSecond = second;
-
-        context.out.fill(context.background);
-        drawNumber(context);
-
-        m_countDown--;
-        return context.phase + 1;
+        // Never 0 (done): the schedule ends the countdown with the minute.
+        return context.phase < 60000 ? context.phase + 1 : context.phase;
     }
 
 private:
@@ -95,6 +90,6 @@ private:
         }
     }
 
-    int8_t m_lastSecond = 0;
+    int8_t m_shown = -1;
     int8_t m_countDown = 59;
 };
